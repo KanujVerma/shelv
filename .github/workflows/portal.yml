@@ -93,15 +93,17 @@ jobs:
           set -euo pipefail
           logs="$(mktemp -d)"
           trap 'rm -rf -- "$logs"' EXIT
-          mapfile -t non_browser < <(python3 - <<'PY'
+          output="$(python3 - <<'PY'
           from pathlib import Path
           root = Path("tests")
           all_tests = sorted(root.glob("*.test.mjs"))
-          non_browser = [p.as_posix() for p in all_tests if "playwright" not in p.read_text()]
+          non_browser = [p.as_posix() for p in all_tests if "playwright" not in p.read_text(encoding="utf-8")]
           assert non_browser, "Expected non-browser portal tests"
           print("\n".join(non_browser))
           PY
-          )
+          )"
+          [[ -n "$output" ]]
+          mapfile -t non_browser <<<"$output"
           node --test "${non_browser[@]}" >"$logs/unit.log" 2>&1 &
           pid_unit=$!
           npm run typecheck:session >"$logs/typecheck.log" 2>&1 &
@@ -220,7 +222,7 @@ jobs:
           SHARD_COUNT: "3"
         run: |
           set -euo pipefail
-          mapfile -t selected < <(python3 - <<'PY'
+          output="$(python3 - <<'PY'
           import os
           from pathlib import Path
 
@@ -228,8 +230,8 @@ jobs:
           shard_count = int(os.environ["SHARD_COUNT"])
           root = Path("tests")
           all_tests = sorted(root.glob("*.test.mjs"))
-          browser = [p for p in all_tests if "playwright" in p.read_text()]
-          non_browser = [p for p in all_tests if "playwright" not in p.read_text()]
+          browser = [p for p in all_tests if "playwright" in p.read_text(encoding="utf-8")]
+          non_browser = [p for p in all_tests if "playwright" not in p.read_text(encoding="utf-8")]
           assert len(browser) + len(non_browser) == len(all_tests)
           buckets = [[] for _ in range(shard_count)]
           for i, p in enumerate(browser):
@@ -239,7 +241,9 @@ jobs:
           assert chosen, f"Shard {shard_index} is empty"
           print("\n".join(chosen))
           PY
-          )
+          )"
+          [[ -n "$output" ]]
+          mapfile -t selected <<<"$output"
           echo "Running ${#selected[@]} browser tests: ${selected[*]}"
           node --test --test-concurrency=2 "${selected[@]}"
 
