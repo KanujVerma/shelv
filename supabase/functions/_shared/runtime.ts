@@ -288,7 +288,7 @@ export async function loadMemberContext(
     admin.from("onboarding_submissions").select("payload_snapshot").eq("user_id", userId).eq("status", "committed").maybeSingle(),
     admin.from("routines").select("id, version, status, summary_sentence").eq("user_id", userId).order("version", { ascending: false }).limit(1).maybeSingle(),
     admin.from("user_products").select(
-      "id, product_id, detected_brand, detected_name, action, action_reason, frequency_nights_per_week, is_confirmed_by_user",
+      "id, product_id, action, action_reason, frequency_nights_per_week, is_confirmed_by_user",
     ).eq("user_id", userId).order("created_at", { ascending: true }),
     admin.from("product_reactions").select(
       "id, user_id, product_id, formula_snapshot_id, product_name_snapshot, brand_snapshot, symptoms, body_area, severity, approximate_date, notes",

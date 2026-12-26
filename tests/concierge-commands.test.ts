@@ -15,7 +15,6 @@ test('all owner operations derive the target from the verified identity and pres
     const command = { action, expectedRevision: 4, requestId, ...payload };
     const expected = { name: 'concierge_write', args: { p_client_id: ownerId, p_action: action, p_expected_revision: 4, p_request_id: requestId, p_payload: payload } };
     assert.deepEqual(buildConciergeRpc(command, ownerId), expected);
-    assert.deepEqual(buildConciergeRpc(command, ownerId), expected);
     assert.throws(() => buildConciergeRpc({ ...command, clientId: otherId }, ownerId), /invalid_input/);
   }
 });

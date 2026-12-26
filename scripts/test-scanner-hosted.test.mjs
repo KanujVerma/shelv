@@ -45,7 +45,7 @@ test('bounded responses and fixed-origin no-redirect requests fail before Auth m
 });
 
 function fakeHosted({ deletionFails = false, wrongCleanupEmail = false } = {}) {
-  const users = new Map(), receipts = [], paths = [];
+  const users = new Map(), receipts = [];
   const ownerIds = ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
   const revisionId = '44444444-4444-4444-8444-444444444444', caseId = '55555555-5555-4555-8555-555555555555';
   let saved = false, history = false, adminDeletes = 0;
@@ -53,7 +53,6 @@ function fakeHosted({ deletionFails = false, wrongCleanupEmail = false } = {}) {
     const path = new URL(url).pathname, body = options.body ? JSON.parse(options.body) : null;
     const token = options.headers.Authorization?.replace('Bearer ', '');
     const ownerId = token === 'owner-a-secret-token-marker' ? ownerIds[0] : ownerIds[1];
-    paths.push([path, options.method]);
     const respond = (value, status = 200) => new Response(JSON.stringify(value), { status });
     if (path === '/auth/v1/settings') return respond({ disable_signup: false, mailer_autoconfirm: true, external: { email: true } });
     if (path === '/auth/v1/signup') {
@@ -101,7 +100,7 @@ function fakeHosted({ deletionFails = false, wrongCleanupEmail = false } = {}) {
     throw new Error('Unexpected network destination');
   };
   return { dependencies: { publicKey: 'public-key-marker'.repeat(2), adminKey: 'admin-key-marker'.repeat(2), fetch, writeReceipt: value => receipts.push(value) },
-    users, receipts, paths, getAdminDeletes: () => adminDeletes };
+    users, receipts, getAdminDeletes: () => adminDeletes };
 }
 test('mocked full drill exercises exact owner lifecycle without storing tokens or payloads', async () => {
   const fake = fakeHosted(), result = await runScannerHostedSmoke(approved, fake.dependencies);

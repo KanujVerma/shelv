@@ -21,7 +21,7 @@ test('service read reconstructs safe public fields and never copies private reco
 });
 test('service handler maps receipts and errors and preserves exact command retries',async()=>{
  const calls:unknown[]=[];const request=()=>new Request('https://service.invalid',{method:'POST',headers:{authorization:'Bearer synthetic','content-type':'application/json'},body:JSON.stringify(review)});
- const ports={allowedOrigins:[],authenticate:async()=>({id:advisor,is_anonymous:false}),rpc:async(_token:string,call:any)=>{calls.push(call);return {data:{revision:1,operation:'record_review',entityId:requestId,privateNote:'PRIVATE_CANARY'},error:null};}};
+ const ports={allowedOrigins:[],authenticate:async()=>({id:advisor,is_anonymous:false}),rpc:async(_token:string,call:unknown)=>{calls.push(call);return {data:{revision:1,operation:'record_review',entityId:requestId,privateNote:'PRIVATE_CANARY'},error:null};}};
  for(let i=0;i<2;i++){const r=await handleConciergeRequest(request(),ports);assert.equal(r.status,200);assert.deepEqual(await r.json(),{revision:1,operation:'record_review',entityId:requestId});}assert.deepEqual(calls[0],calls[1]);
  for(const code of ['instruction_conflict','return_ineligible','return_quantity_exceeded','refund_exceeded','renewal_cancelled']){const r=await handleConciergeRequest(request(),{...ports,rpc:async()=>({data:null,error:{message:'concierge_'+code}})});assert.equal(r.status,409);}
 });

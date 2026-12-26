@@ -95,9 +95,15 @@ export default function SkinPhotosScreen() {
     if (currentAngle.key === 'left') setSkinPhotos({ left: uri });
     if (currentAngle.key === 'right') setSkinPhotos({ right: uri });
 
-    // Auto-advance to next uncaptured angle
-    if (currentStepIndex < 2) {
-      setCurrentStepIndex(currentStepIndex + 1);
+    // Auto-advance to the next uncaptured angle
+    const capturedAfter: Record<AngleKey, string | null> = {
+      front: currentAngle.key === 'front' ? uri : frontPhotoUri,
+      left: currentAngle.key === 'left' ? uri : leftPhotoUri,
+      right: currentAngle.key === 'right' ? uri : rightPhotoUri,
+    };
+    const nextUncapturedIndex = ANGLES.findIndex((angle) => !capturedAfter[angle.key]);
+    if (nextUncapturedIndex !== -1) {
+      setCurrentStepIndex(nextUncapturedIndex);
     }
   };
 

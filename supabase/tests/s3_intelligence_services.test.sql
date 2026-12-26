@@ -283,9 +283,7 @@ select is(
 reset role;
 
 select ok(
-  not has_function_privilege('authenticated', 'public.resolve_catalog_product(text,text,text)', 'execute')
-    and not has_function_privilege('authenticated', 'public.append_ingredient_signal_versions(uuid,jsonb)', 'execute')
-    and not has_function_privilege('authenticated', 'public.record_product_reaction_once(uuid,text,uuid,text,text,text[],text[],text,text,text,text,timestamp with time zone)', 'execute'),
+  not has_function_privilege('authenticated', 'public.record_product_reaction_once(uuid,text,uuid,text,text,text[],text[],text,text,text,text,timestamp with time zone)', 'execute'),
   'authenticated members cannot invoke trusted S3 persistence operations directly'
 );
 

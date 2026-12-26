@@ -8,13 +8,20 @@ export function isDeriveFaceCaptureSupported(): boolean {
 
 const DeriveFaceCaptureView = forwardRef<DeriveFaceCaptureViewRef, DeriveFaceCaptureViewProps>(
   (props, ref) => {
+    const {
+      targetAngle: _targetAngle,
+      isActive: _isActive,
+      onFrameMetrics: _onFrameMetrics,
+      onPhotoCaptured: _onPhotoCaptured,
+      ...viewProps
+    } = props;
     useImperativeHandle(ref, () => ({
       takePhoto: async () => {
         throw new Error('DeriveFaceCapture is not supported on web');
       },
     }));
 
-    return <View {...props} />;
+    return <View {...viewProps} />;
   }
 );
 

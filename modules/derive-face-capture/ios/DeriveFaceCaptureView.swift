@@ -11,6 +11,7 @@ public class DeriveFaceCaptureView: ExpoView, AVCaptureVideoDataOutputSampleBuff
 
   private let sessionQueue = DispatchQueue(label: "derive.face.sessionQueue")
   private let analysisQueue = DispatchQueue(label: "derive.face.analysisQueue")
+  private let promiseQueue = DispatchQueue(label: "derive.face.promiseQueue")
 
   private var isSessionConfigured = false
   private var lastAnalysisTimestamp: CFTimeInterval = 0
@@ -21,7 +22,6 @@ public class DeriveFaceCaptureView: ExpoView, AVCaptureVideoDataOutputSampleBuff
   let onFrameMetrics = EventDispatcher()
   let onPhotoCaptured = EventDispatcher()
 
-  private var targetAngle: String = "front"
   private var isActive: Bool = true
 
   public required init(appContext: AppContext? = nil) {
@@ -40,13 +40,13 @@ public class DeriveFaceCaptureView: ExpoView, AVCaptureVideoDataOutputSampleBuff
   }
 
   public func setTargetAngle(_ angle: String) {
-    self.targetAngle = angle
   }
 
   public func setIsActive(_ active: Bool) {
-    self.isActive = active
     sessionQueue.async { [weak self] in
       guard let self = self else { return }
+      self.isActive = active
+      if !self.isSessionConfigured { return }
       if active && !self.captureSession.isRunning {
         self.captureSession.startRunning()
       } else if !active && self.captureSession.isRunning {
@@ -156,9 +156,9 @@ public class DeriveFaceCaptureView: ExpoView, AVCaptureVideoDataOutputSampleBuff
       let faceWidthRatio = bbox.width
 
       // Angles in degrees
-      let yaw = face.yaw?.doubleValue != nil ? (face.yaw!.doubleValue * 180.0 / .pi) : 0.0
-      let roll = face.roll?.doubleValue != nil ? (face.roll!.doubleValue * 180.0 / .pi) : 0.0
-      let pitch = face.pitch?.doubleValue != nil ? (face.pitch!.doubleValue * 180.0 / .pi) : 0.0
+      let yaw = (face.yaw?.doubleValue ?? 0.0) * 180.0 / .pi
+      let roll = (face.roll?.doubleValue ?? 0.0) * 180.0 / .pi
+      let pitch = (face.pitch?.doubleValue ?? 0.0) * 180.0 / .pi
 
       var quality = 0.5
       if let qualityResults = faceQualityRequest.results, let qFace = qualityResults.first {
@@ -183,22 +183,49 @@ public class DeriveFaceCaptureView: ExpoView, AVCaptureVideoDataOutputSampleBuff
   }
 
   // MARK: - Photo Capture
-  public func takePhoto(promise: Promise) {
-    guard pendingPhotoPromise == nil else {
-      promise.reject("BUSY", "Photo capture already in progress")
-      return
+  private func reservePendingPhotoPromise(_ promise: Promise) -> Bool {
+    return promiseQueue.sync {
+      guard pendingPhotoPromise == nil else { return false }
+      pendingPhotoPromise = promise
+      return true
     }
-    self.pendingPhotoPromise = promise
-    if let connection = photoOutput.connection(with: .video) {
+  }
+
+  private func takePendingPhotoPromise() -> Promise? {
+    return promiseQueue.sync {
+      let promise = pendingPhotoPromise
+      pendingPhotoPromise = nil
+      return promise
+    }
+  }
+
+  public func takePhoto(promise: Promise) {
+    sessionQueue.async { [weak self] in
+      guard let self = self else {
+        promise.reject("CAMERA_UNAVAILABLE", "Camera view is no longer active")
+        return
+      }
+      guard self.isSessionConfigured,
+            self.captureSession.isRunning,
+            let connection = self.photoOutput.connection(with: .video),
+            connection.isEnabled,
+            connection.isActive else {
+        promise.reject("NOT_READY", "Camera session is not ready to capture a photo")
+        return
+      }
+      guard self.reservePendingPhotoPromise(promise) else {
+        promise.reject("BUSY", "Photo capture already in progress")
+        return
+      }
       if connection.isVideoOrientationSupported {
         connection.videoOrientation = .portrait
       }
       if connection.isVideoMirroringSupported {
         connection.isVideoMirrored = true
       }
+      let settings = AVCapturePhotoSettings()
+      self.photoOutput.capturePhoto(with: settings, delegate: self)
     }
-    let settings = AVCapturePhotoSettings()
-    photoOutput.capturePhoto(with: settings, delegate: self)
   }
 
   public func photoOutput(
@@ -206,15 +233,15 @@ public class DeriveFaceCaptureView: ExpoView, AVCaptureVideoDataOutputSampleBuff
     didFinishProcessingPhoto photo: AVCapturePhoto,
     error: Error?
   ) {
+    let promise = takePendingPhotoPromise()
+
     if let error = error {
-      pendingPhotoPromise?.reject("CAPTURE_FAILED", error.localizedDescription)
-      pendingPhotoPromise = nil
+      promise?.reject("CAPTURE_FAILED", error.localizedDescription)
       return
     }
 
     guard let photoData = photo.fileDataRepresentation() else {
-      pendingPhotoPromise?.reject("NO_DATA", "Failed to retrieve photo file data")
-      pendingPhotoPromise = nil
+      promise?.reject("NO_DATA", "Failed to retrieve photo file data")
       return
     }
 
@@ -226,13 +253,11 @@ public class DeriveFaceCaptureView: ExpoView, AVCaptureVideoDataOutputSampleBuff
       try photoData.write(to: fileURL)
       let uriString = fileURL.absoluteString
 
-      pendingPhotoPromise?.resolve(["uri": uriString])
-      pendingPhotoPromise = nil
+      promise?.resolve(["uri": uriString])
 
       onPhotoCaptured(["uri": uriString])
     } catch {
-      pendingPhotoPromise?.reject("WRITE_FAILED", error.localizedDescription)
-      pendingPhotoPromise = nil
+      promise?.reject("WRITE_FAILED", error.localizedDescription)
     }
   }
 
@@ -247,8 +272,11 @@ public class DeriveFaceCaptureView: ExpoView, AVCaptureVideoDataOutputSampleBuff
   }
 
   deinit {
-    if captureSession.isRunning {
-      captureSession.stopRunning()
+    let session = captureSession
+    sessionQueue.async {
+      if session.isRunning {
+        session.stopRunning()
+      }
     }
   }
 }

@@ -24,7 +24,7 @@ function setup(mode:'draft'|'published'='published') {
   if(url.pathname.startsWith('/storage/v1/object/sign/'))return image();
   return Response.json({code:'unavailable'},{status:404});
  });
- return {provider,calls,get envelope(){return e;},setEnvelope:(value:any)=>{e=value;},setStatus:(value:number)=>{status=value;},setDescriptor:(value:any)=>{descriptor=value;},get descriptor(){return descriptor;},setImage:(value:()=>Response)=>{image=value;}};
+ return {provider,calls,get envelope(){return e;},setEnvelope:(value:any)=>{e=value;},setStatus:(value:number)=>{status=value;},get descriptor(){return descriptor;},setImage:(value:()=>Response)=>{image=value;}};
 }
 const preview=(mode:'draft'|'published'|'payments'|'checkins')=>({kind:'preview' as const,mode,clientId,...(mode==='draft'?{expectedRevision:12}:{})});
 const photo={kind:'photo' as const,clientId,photoId};

@@ -54,6 +54,8 @@ export function CheckCaptureHost({ onClose, onCaptureReady, processor, initialRo
     handoffRef.current(handoff);
   };
   useEffect(() => {
+    delivered.current = false;
+    pendingHandoff.current = null;
     activeRef.current = AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
     const subscription = AppState.addEventListener('change', state => {
       activeRef.current = state === 'active';

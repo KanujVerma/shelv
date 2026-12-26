@@ -37,10 +37,6 @@ export default function BudgetScreen() {
   const router = useRouter();
   const { costPreference, setCostPreference } = useOnboardingStore();
 
-  const handleSelect = (val: ProductCostPreference) => {
-    setCostPreference(val);
-  };
-
   return (
     <View style={styles.container}>
       <ScrollView
@@ -64,7 +60,7 @@ export default function BudgetScreen() {
                 description={opt.desc}
                 tags={[opt.priceHint]}
                 selected={isSelected}
-                onPress={() => handleSelect(opt.value)}
+                onPress={() => setCostPreference(opt.value)}
                 style={styles.cardItem}
               />
             );

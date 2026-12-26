@@ -86,18 +86,48 @@ function readSnapshot(value: unknown, userId: string, now: number): TrustedEntit
     || !Number.isSafeInteger(usage.customerVisibleCheckSessionsUsed)
     || usage.customerVisibleCheckSessionsUsed < 0) return null;
 
+  let grant: TrustedEntitlementSnapshotV1['grant'] = null;
   if (value.grant !== null) {
     if (!isRecord(value.grant)) return null;
-    const grant = value.grant;
-    const startsAt = timestamp(grant.startsAt);
-    const expiresAt = timestamp(grant.expiresAt);
-    if (grant.userId !== userId || grant.policyVersion !== policy.version
-      || grant.capability !== 'plus' || (grant.source !== 'billing' && grant.source !== 'promotion')
+    const rawGrant = value.grant;
+    const startsAt = timestamp(rawGrant.startsAt);
+    const expiresAt = timestamp(rawGrant.expiresAt);
+    if (rawGrant.userId !== userId || rawGrant.policyVersion !== policy.version
+      || rawGrant.capability !== 'plus' || (rawGrant.source !== 'billing' && rawGrant.source !== 'promotion')
       || startsAt === null || expiresAt === null || startsAt >= expiresAt
-      || (grant.cohortId !== null && (typeof grant.cohortId !== 'string' || grant.cohortId.length === 0))
-      || (grant.source === 'promotion' && grant.cohortId === null)) return null;
+      || (rawGrant.cohortId !== null && (typeof rawGrant.cohortId !== 'string' || rawGrant.cohortId.length === 0))
+      || (rawGrant.source === 'promotion' && rawGrant.cohortId === null)) return null;
+    grant = {
+      userId: rawGrant.userId,
+      policyVersion: rawGrant.policyVersion,
+      capability: rawGrant.capability,
+      source: rawGrant.source,
+      cohortId: rawGrant.cohortId,
+      startsAt: rawGrant.startsAt as string,
+      expiresAt: rawGrant.expiresAt as string,
+    };
   }
-  return value as unknown as TrustedEntitlementSnapshotV1;
+  const snapshot: TrustedEntitlementSnapshotV1 = {
+    schemaVersion: 1,
+    userId: value.userId,
+    policy: {
+      version: policy.version,
+      validFrom: policy.validFrom as string,
+      validUntil: policy.validUntil as string,
+      checkSessionLimits: {
+        free: policy.checkSessionLimits.free,
+        plus: policy.checkSessionLimits.plus,
+      },
+    },
+    grant,
+    usage: {
+      policyVersion: usage.policyVersion,
+      windowStartsAt: usage.windowStartsAt as string,
+      windowEndsAt: usage.windowEndsAt as string,
+      customerVisibleCheckSessionsUsed: usage.customerVisibleCheckSessionsUsed,
+    },
+  };
+  return snapshot;
 }
 
 /** Pure presentation projection. `snapshot` must come from a future trusted server reader. */
@@ -138,8 +168,10 @@ export function projectEntitlement(input: {
   };
 
   const grant = snapshot.grant;
-  const grantActive = grant !== null && timestamp(grant.startsAt)! <= currentTime
-    && currentTime < timestamp(grant.expiresAt)!;
+  const grantStart = grant ? timestamp(grant.startsAt) : null;
+  const grantEnd = grant ? timestamp(grant.expiresAt) : null;
+  const grantActive = grant !== null && grantStart !== null && grantEnd !== null
+    && grantStart <= currentTime && currentTime < grantEnd;
   const plus: EntitlementProjection['plus'] = managedAccess ? baseline.plus : grantActive && grant
     ? { available: true, basis: grant.source, expiresAt: grant.expiresAt, cohortId: grant.cohortId }
     : inactivePlus;

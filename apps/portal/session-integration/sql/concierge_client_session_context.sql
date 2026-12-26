@@ -23,7 +23,7 @@ begin
   and (not_after is null or not_after>pg_catalog.clock_timestamp()) for share;
  if not found then raise exception using errcode='PT401',message='session_ended';end if;
  -- Exact existing enrollment boundary; no funded service is required to read.
- begin perform concierge.access(owner_id);exception when others then raise exception using errcode='PT403',message='forbidden';end;
+ begin perform concierge.access(owner_id);exception when sqlstate 'P0001' then raise exception using errcode='PT403',message='forbidden';end;
  select status into enrollment_status from concierge.enrollments where client_id=owner_id;
  return pg_catalog.jsonb_build_object('ownerId',owner_id,'providerSessionId',session_text::uuid,'role','client','enrollmentStatus',enrollment_status,'canWrite',enrollment_status='active','sessionNotAfter',deadline,'capabilities',pg_catalog.jsonb_build_object(
   'view',true,'edit',false,'publish',false,'confirmPayments',false));

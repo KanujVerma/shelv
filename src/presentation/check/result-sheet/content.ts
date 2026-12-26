@@ -55,11 +55,17 @@ function matchesSnapshot(input: CheckResultContentInput, binding: DecisionBindin
     && binding.variantId === (identity?.variantId ?? null)
     && binding.formulaVersionId === (formula?.formulaVersionId ?? null);
 }
+function readEvidenceNeeds(packet: unknown): Array<{ code: string; critical: boolean }> {
+  if (!packet || typeof packet !== 'object' || !('evidenceNeeds' in packet)) return [];
+  const raw = (packet as { evidenceNeeds: unknown }).evidenceNeeds;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((item): item is { code: string; critical: boolean } =>
+    Boolean(item && typeof item === 'object' && typeof item.code === 'string' && typeof item.critical === 'boolean'));
+}
 function outcomeKind(view: Extract<PersonalDecisionView, { kind: 'ready' }>, input: Extract<CheckResultFitInput, { kind: 'canonical' }>): ResultOutcomeKind {
   // The next action and evidence needs come from the validated packet, never local ingredient matching.
-  const packet = input.packet as { evidenceNeeds: Array<{ code: string; critical: boolean }> };
   if (view.action !== 'NOT_ENOUGH_INFORMATION') return 'supported';
-  const critical = packet.evidenceNeeds.filter(need => need.critical);
+  const critical = readEvidenceNeeds(input.packet).filter(need => need.critical);
   if (critical.some(need => need.code === 'exact_identity')) return 'identity_unconfirmed';
   if (critical.some(need => need.code === 'verified_formula' || need.code === 'formula_conflict')) return 'formula_unverified';
   if (critical.some(need => need.code === 'supported_rule' || need.code === 'reviewed_claim')) return 'unsupported_rule';
@@ -75,7 +81,7 @@ export function describeCheckResultContent(input: CheckResultContentInput): Chec
     if (view.kind !== 'ready' || !matchesSnapshot(input, fit.expectedBinding)) return limitation(facts, 'service_failure');
     return { facts, fit, outcome: { kind: outcomeKind(view, fit), title: view.title, reason: view.primaryReason,
       criticalUnknowns: view.unknowns.filter(unknown => unknown.critical).map(unknown => unknown.text) },
-      canPersonalize: view.nextStep === 'add_context' && (fit.packet as { evidenceNeeds: Array<{ code: string }> }).evidenceNeeds
+      canPersonalize: view.nextStep === 'add_context' && readEvidenceNeeds(fit.packet)
         .some(need => ['profile_context', 'current_treatments', 'sensitivity_context', 'reproductive_context'].includes(need.code)) };
   }
   // Operation/capability failures are never recast as an answer the customer omitted.

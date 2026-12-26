@@ -3,20 +3,29 @@ import { Platform, Keyboard } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { analytics } from '@/src/services/analytics';
 import type { VoiceContext } from '@/src/components/ui/VoiceInputButton';
-import {
-  shouldEmitDemoVoiceTranscript,
-  selectDemoVoiceTranscript,
-} from './voiceDictationSafety';
+import { selectDemoVoiceTranscript } from './voiceDictationSafety';
 
-export {
-  CONTEXT_SAMPLES,
-  shouldEmitDemoVoiceTranscript,
-  selectDemoVoiceTranscript,
-} from './voiceDictationSafety';
+type SpeechRecognitionCtor = new () => {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
 
-function getSpeechRecognition(): { new (): any } | null {
+type SpeechWindow = Window & {
+  SpeechRecognition?: SpeechRecognitionCtor;
+  webkitSpeechRecognition?: SpeechRecognitionCtor;
+};
+
+function getSpeechRecognition(): SpeechRecognitionCtor | null {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
-  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition || null;
+  const speechWindow = window as SpeechWindow;
+  return speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition || null;
 }
 
 function recordCompleted(context: VoiceContext, text: string) {
@@ -55,7 +64,7 @@ export function useVoiceDictation({
   );
 
   const emitNativeSample = useCallback(() => {
-    if (!shouldEmitDemoVoiceTranscript(typeof __DEV__ !== 'undefined' && __DEV__)) {
+    if (typeof __DEV__ === 'undefined' || !__DEV__) {
       return;
     }
     const selected = selectDemoVoiceTranscript(context, sampleIndexRef.current);
@@ -99,7 +108,7 @@ export function useVoiceDictation({
         recognition.continuous = true;
         recognition.interimResults = false;
 
-        recognition.onresult = (event: { results: ArrayLike<{ 0: { transcript: string } }> }) => {
+        recognition.onresult = (event) => {
           const parts: string[] = [];
           for (let i = 0; i < event.results.length; i++) {
             parts.push(event.results[i][0].transcript);
@@ -123,11 +132,13 @@ export function useVoiceDictation({
         recognition.start();
         return;
       } catch {
+        recognitionRef.current = null;
+        setIsListening(false);
         // Fall through to gated demo fallback.
       }
     }
 
-    if (shouldEmitDemoVoiceTranscript(typeof __DEV__ !== 'undefined' && __DEV__)) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
       nativeFallbackRef.current = true;
       setIsListening(true);
       return;

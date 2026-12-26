@@ -95,6 +95,9 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  if (req.method !== "POST") {
+    return errorResponse("METHOD_NOT_ALLOWED", "Method not allowed", 405);
+  }
 
   try {
     const authHeader = req.headers.get("Authorization");
@@ -131,7 +134,11 @@ Deno.serve(async (req: Request) => {
     }
     let body: Record<string, unknown>;
     try {
-      body = await req.json();
+      const parsed = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return errorResponse("INVALID_PAYLOAD", "Check-in could not be recorded.", 400);
+      }
+      body = parsed as Record<string, unknown>;
     } catch {
       return errorResponse("INVALID_PAYLOAD", "Check-in could not be recorded.", 400);
     }
@@ -196,9 +203,10 @@ Deno.serve(async (req: Request) => {
         adherence,
         primary_goal: primaryGoal,
         ai_analysis_sentence: analysis.sentence,
+        adjustment_proposed: analysis.adjustmentProposed,
       })
       .select(
-        "id, user_id, skin_state, irritation, notes, context_tags, context_note, adherence, primary_goal, ai_analysis_sentence, created_at"
+        "id, user_id, skin_state, irritation, notes, context_tags, context_note, adherence, primary_goal, ai_analysis_sentence, adjustment_proposed, created_at"
       )
       .single();
 
@@ -217,7 +225,7 @@ Deno.serve(async (req: Request) => {
       contextTags: inserted.context_tags || [],
       contextNote: inserted.context_note || undefined,
       aiAnalysisSentence: inserted.ai_analysis_sentence,
-      adjustmentProposed: analysis.adjustmentProposed,
+      adjustmentProposed: inserted.adjustment_proposed === true,
       createdAt: inserted.created_at,
     };
 

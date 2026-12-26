@@ -20,42 +20,26 @@ export function isEvidenceApplicable(
 ): boolean {
   const { applicability } = evidence;
 
-  // Check target pigmentation families if specified
-  if (applicability.targetPigmentationFamilies && applicability.targetPigmentationFamilies.length > 0) {
-    if (!profile) return false;
-    const memberPigmentation = profile.pigmentationFamily?.value;
-    if (!memberPigmentation || memberPigmentation === 'unknown') {
-      return false;
-    }
-    if (!applicability.targetPigmentationFamilies.includes(memberPigmentation)) {
-      return false;
-    }
+  const matchesProfileField = <T extends string>(
+    allowed: readonly T[] | undefined,
+    value: T | undefined
+  ): boolean =>
+    !allowed?.length || Boolean(profile && value && value !== 'unknown' && allowed.includes(value));
+
+  if (!matchesProfileField(applicability.targetPigmentationFamilies, profile?.pigmentationFamily?.value)) {
+    return false;
   }
 
-  // Check PIH tendency if specified
-  if (applicability.pihTendencyApplies && applicability.pihTendencyApplies.length > 0) {
-    if (!profile) return false;
-    const memberPih = profile.pihTendency?.value;
-    if (!memberPih || memberPih === 'unknown') {
-      return false;
-    }
-    if (!applicability.pihTendencyApplies.includes(memberPih)) {
-      return false;
-    }
+  if (!matchesProfileField(applicability.pihTendencyApplies, profile?.pihTendency?.value)) {
+    return false;
   }
 
-  // Check iron oxides requirement if specified (fails closed if context missing)
-  if (applicability.requiresIronOxides === true) {
-    if (!context || context.productHasIronOxides !== true) {
-      return false;
-    }
+  if (applicability.requiresIronOxides === true && context?.productHasIronOxides !== true) {
+    return false;
   }
 
-  // Check photoprotection requirement if specified (fails closed if context missing)
-  if (applicability.requiresPhotoprotection === true) {
-    if (!context || context.photoprotectionRelevant !== true) {
-      return false;
-    }
+  if (applicability.requiresPhotoprotection === true && context?.photoprotectionRelevant !== true) {
+    return false;
   }
 
   return true;

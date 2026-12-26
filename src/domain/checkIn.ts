@@ -24,8 +24,6 @@ import type { CheckInInput, CheckInResult } from './types.ts';
 export const CHECK_IN_NOTE_MAX_LENGTH = 4000;
 export const CHECK_IN_CADENCE_MS = 7 * 24 * 60 * 60 * 1000;
 
-export { CHECK_IN_CONTEXT_TAGS, CheckInContextTagLabels };
-
 export type DbCheckInRow = {
   id?: unknown;
   user_id?: unknown;
@@ -203,16 +201,16 @@ export function mapCheckInResult(raw: unknown): CheckInResult | null {
   const checkInObj = checkInSource as Record<string, unknown>;
   const mapped = mapDbCheckIn({
     id: checkInObj.id,
-    user_id: checkInObj.userId ?? checkInObj.user_id,
-    skin_state: checkInObj.skinState ?? checkInObj.skin_state,
+    user_id: checkInObj.userId,
+    skin_state: checkInObj.skinState,
     irritation: checkInObj.irritation,
     notes: checkInObj.notes,
-    context_tags: checkInObj.contextTags ?? checkInObj.context_tags,
-    context_note: checkInObj.contextNote ?? checkInObj.context_note,
+    context_tags: checkInObj.contextTags,
+    context_note: checkInObj.contextNote,
     adherence: checkInObj.adherence,
-    primary_goal: checkInObj.primaryGoal ?? checkInObj.primary_goal,
-    ai_analysis_sentence: checkInObj.aiAnalysisSentence ?? checkInObj.ai_analysis_sentence,
-    created_at: checkInObj.createdAt ?? checkInObj.created_at,
+    primary_goal: checkInObj.primaryGoal,
+    ai_analysis_sentence: checkInObj.aiAnalysisSentence,
+    created_at: checkInObj.createdAt,
   });
   if (!mapped) return null;
 
@@ -250,7 +248,6 @@ export function containsForbiddenCausalCheckInCopy(text: string): boolean {
     'stress caused',
     'cycle caused',
     'cycle triggered',
-    'your diet is causing',
     'stop medication',
     'change dose',
     'change schedule',

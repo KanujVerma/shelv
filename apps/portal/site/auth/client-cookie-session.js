@@ -28,14 +28,15 @@ export class CookieClientSession extends CookieAdvisorSession {
  async signOut(){this.logoutPending=true;this.logoutIntentId=crypto.randomUUID();this._markCookie(true);this.logoutPersisted=this._cookiePending();try{globalThis.localStorage.setItem(this.logoutKey,'1');this.logoutPersisted=true;}catch{}this.channel?.postMessage({type:'logout',id:this.logoutIntentId});return this._finishLogout();}
  dispose(){this._end();this.channel?.close();}
 }
+async function runClientCookieFetch(session, path, { body, signal, headers }) {
+ const lease=await session.acquire();
+ try{
+  const data=await session._fetch(path,{body,signal,csrf:lease.csrf,...(headers?{headers}:{})});
+  if(!session.isCurrent(lease))throw new CookieSessionError(401);return data;
+ }catch(error){if(!session.isCurrent(lease))throw new CookieSessionError(401);if(error.status===401)session._end();else if(error.status===503||(!error.status&&!signal?.aborted&&error?.name!=='AbortError'))session.suspend();throw error;}
+}
 export function createClientPhotoUpload(session){
- return async({file,angle,requestId,completionRequestId,expectedRevision},{signal}={})=>{
-  const lease=await session.acquire();
-  try{
-   const data=await session._fetch('checkins/photos/upload',{body:file,signal,csrf:lease.csrf,headers:{'Content-Type':file.type,'x-request-id':requestId,'x-completion-request-id':completionRequestId,'x-expected-revision':String(expectedRevision),'x-photo-angle':angle}});
-   if(!session.isCurrent(lease))throw new CookieSessionError(401);return data;
-  }catch(error){if(!session.isCurrent(lease))throw new CookieSessionError(401);if(error.status===401)session._end();else if(error.status===503||!error.status)session.suspend();throw error;}
- };
+ return async({file,angle,requestId,completionRequestId,expectedRevision},{signal}={})=>runClientCookieFetch(session,'checkins/photos/upload',{body:file,signal,headers:{'Content-Type':file.type,'x-request-id':requestId,'x-completion-request-id':completionRequestId,'x-expected-revision':String(expectedRevision),'x-photo-angle':angle}});
 }
 export function createClientCookieRequest(channel,session){
  const json=createCookieRequest(channel,session);
@@ -43,8 +44,6 @@ export function createClientCookieRequest(channel,session){
   if(!(command instanceof FormData))return json(command,options);
   if(!['payments','checkins'].includes(channel))throw new CookieSessionError(403,'action_forbidden');
   const file=command.get('file');if(!file||typeof file==='string'||file.size>5242880)throw new CookieSessionError(413,'too_large');
-  const lease=await session.acquire();
-  try{const data=await session._fetch(channel,{body:command,signal:options.signal,csrf:lease.csrf});if(!session.isCurrent(lease))throw new CookieSessionError(401);return data;}
-  catch(error){if(!session.isCurrent(lease))throw new CookieSessionError(401);if(error.status===401)session._end();else if(error.status===503)session.suspend();throw error;}
+  return runClientCookieFetch(session,channel,{body:command,signal:options.signal});
  };
 }

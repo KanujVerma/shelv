@@ -24,7 +24,6 @@ test('current Check has one plain camera entry and a visible name-search fallbac
 });
 
 test('search returns to the same Auto camera host', () => {
-  assert.match(search, /label=\{targetShell \? 'Open camera' : 'Use barcode camera'\}/);
-  assert.match(search, /if \(targetShell\) openCapture\('barcode'\)/);
+  assert.match(search, /label="Use barcode camera"/);
   assert.match(check, /<CheckCaptureHost[\s\S]*initialRole=\{captureRole\}/);
 });

@@ -48,6 +48,49 @@ export default function ClarificationScreen() {
   const showPihQuestion = allGoals.includes('breakouts') || allGoals.includes('dark_spots');
   const hasFollowUps = adaptiveFollowUps.length > 0 || showPihQuestion;
 
+  const renderRadioOptions = <T extends string>(
+    options: readonly T[],
+    isSelectedOption: (choice: T) => boolean,
+    onSelect: (choice: T) => void
+  ) => (
+    <View style={styles.structuredOptionsContainer}>
+      {options.map((choice) => {
+        const isSelected = isSelectedOption(choice);
+        return (
+          <TouchableOpacity
+            key={choice}
+            onPress={() => onSelect(choice)}
+            style={[
+              styles.choiceRow,
+              isSelected && styles.choiceRowSelected,
+            ]}
+            activeOpacity={0.7}
+            accessible={true}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: isSelected }}
+          >
+            <Text
+              style={[
+                styles.choiceText,
+                isSelected && styles.choiceTextSelected,
+              ]}
+            >
+              {choice}
+            </Text>
+            <View
+              style={[
+                styles.radioCircle,
+                isSelected && styles.radioCircleSelected,
+              ]}
+            >
+              {isSelected ? <View style={styles.radioDot} /> : null}
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+
   return (
     <View style={styles.container}>
       <ScrollView
@@ -70,44 +113,11 @@ export default function ClarificationScreen() {
         {adaptiveFollowUps.map((item, idx) => (
           <View key={idx} style={styles.questionCard}>
             <Text style={styles.qText}>{item.question}</Text>
-
-            {/* Structured Frequency Choices */}
-            <View style={styles.structuredOptionsContainer}>
-              {DIFFERIN_FREQUENCY_OPTIONS.map((choice) => {
-                const isSelected = item.answer === choice || item.answer?.includes(choice);
-                return (
-                  <TouchableOpacity
-                    key={choice}
-                    onPress={() => handleSelectQuickAnswer(idx, choice)}
-                    style={[
-                      styles.choiceRow,
-                      isSelected && styles.choiceRowSelected,
-                    ]}
-                    activeOpacity={0.7}
-                    accessible={true}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <Text
-                      style={[
-                        styles.choiceText,
-                        isSelected && styles.choiceTextSelected,
-                      ]}
-                    >
-                      {choice}
-                    </Text>
-                    <View
-                      style={[
-                        styles.radioCircle,
-                        isSelected && styles.radioCircleSelected,
-                      ]}
-                    >
-                      {isSelected ? <View style={styles.radioDot} /> : null}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            {renderRadioOptions(
+              DIFFERIN_FREQUENCY_OPTIONS,
+              (choice) => item.answer === choice || item.answer?.includes(choice) || false,
+              (choice) => handleSelectQuickAnswer(idx, choice)
+            )}
           </View>
         ))}
 
@@ -120,46 +130,14 @@ export default function ClarificationScreen() {
             <Text style={styles.qHint}>
               Helps calibrate active exfoliation pacing and photoprotection without risking irritation.
             </Text>
-
-            <View style={styles.structuredOptionsContainer}>
-              {PIH_TENDENCY_OPTIONS.map((choice) => {
-                const isSelected = pihTendencyAnswer === choice;
-                return (
-                  <TouchableOpacity
-                    key={choice}
-                    onPress={() => {
-                      Haptics.selectionAsync();
-                      setPihTendencyAnswer(choice);
-                    }}
-                    style={[
-                      styles.choiceRow,
-                      isSelected && styles.choiceRowSelected,
-                    ]}
-                    activeOpacity={0.7}
-                    accessible={true}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <Text
-                      style={[
-                        styles.choiceText,
-                        isSelected && styles.choiceTextSelected,
-                      ]}
-                    >
-                      {choice}
-                    </Text>
-                    <View
-                      style={[
-                        styles.radioCircle,
-                        isSelected && styles.radioCircleSelected,
-                      ]}
-                    >
-                      {isSelected ? <View style={styles.radioDot} /> : null}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            {renderRadioOptions(
+              PIH_TENDENCY_OPTIONS,
+              (choice) => pihTendencyAnswer === choice,
+              (choice) => {
+                Haptics.selectionAsync();
+                setPihTendencyAnswer(choice);
+              }
+            )}
           </View>
         )}
 

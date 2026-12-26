@@ -14,7 +14,9 @@ export interface DeriveFaceCaptureViewRef {
   takePhoto: () => Promise<{ uri: string }>;
 }
 
-let NativeViewComponent: any = null;
+let NativeViewComponent: React.ComponentType<
+  DeriveFaceCaptureViewProps & React.RefAttributes<DeriveFaceCaptureViewRef>
+> | null = null;
 
 export function isDeriveFaceCaptureSupported(): boolean {
   if (Platform.OS !== 'ios') {
@@ -32,7 +34,7 @@ export function isDeriveFaceCaptureSupported(): boolean {
 
 const DeriveFaceCaptureView = forwardRef<DeriveFaceCaptureViewRef, DeriveFaceCaptureViewProps>(
   (props, ref) => {
-    const nativeRef = useRef<any>(null);
+    const nativeRef = useRef<DeriveFaceCaptureViewRef>(null);
 
     useImperativeHandle(ref, () => ({
       takePhoto: async () => {
@@ -43,11 +45,11 @@ const DeriveFaceCaptureView = forwardRef<DeriveFaceCaptureViewRef, DeriveFaceCap
       },
     }));
 
-    if (!isDeriveFaceCaptureSupported()) {
+    if (!isDeriveFaceCaptureSupported() || !NativeViewComponent) {
       return null;
     }
 
-    const Component = NativeViewComponent || requireNativeViewManager('DeriveFaceCapture');
+    const Component = NativeViewComponent;
     return <Component {...props} ref={nativeRef} />;
   }
 );

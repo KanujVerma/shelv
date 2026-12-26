@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {handlePaymentRequest,type PaymentPorts,type PaymentBackendCall} from '../supabase/functions/concierge-payments/handler.ts';
+import {handlePaymentRequest,type PaymentPorts} from '../supabase/functions/concierge-payments/handler.ts';
 
 const DB='derive_disposable_concierge_payments_20261019_01';
 const MARKER='Synthetic payment feature HTTP SQL fixture only 20261019';
@@ -23,7 +23,8 @@ function invoke(actor:string,name:string,args:unknown[]){
  assert.match(actor,/^[a-f0-9-]{36}$/);assert.match(name,/^concierge_[a-z_]+$/);
  return sql(`begin;set local role authenticated;set local request.jwt.claim.sub=${lit(actor)};select public.${name}(${args.map(value=>typeof value==='object'&&value!==null?lit(JSON.stringify(value))+'::jsonb':lit(value)).join(',')});commit;`);
 }
-function rawCall(actor:string,name:string,args:unknown[]){const result=invoke(actor,name,args);assert.equal(result.status,0,result.stderr);return JSON.parse(result.stdout.trim().split('\n').reverse().find(line=>line.startsWith('{')||line.startsWith('['))!);}
+const parseJsonLine=(stdout:string)=>JSON.parse(stdout.trim().split('\n').reverse().find(line=>line.startsWith('{')||line.startsWith('['))!);
+function rawCall(actor:string,name:string,args:unknown[]){const result=invoke(actor,name,args);assert.equal(result.status,0,result.stderr);return parseJsonLine(result.stdout);}
 
 test('synthetic HTTP→SQL enforces prepublication service, immutable bank settlement, private shipping and evidence', {skip:process.env.CONCIERGE_PAYMENTS_NATIVE_SQL!=='1'},async()=>{
  // Verify marker before any write. Fresh random IDs retain prior synthetic runs; no truncate/reset/drop.
@@ -38,7 +39,7 @@ test('synthetic HTTP→SQL enforces prepublication service, immutable bank settl
    assert.ok(Object.hasOwn(signature,call.name));const args=call.args as Record<string,unknown>;
    const result=invoke(tokens[token],call.name,signature[call.name].map(key=>args[key]));
    if(result.status!==0){const code=/ERROR:\s+(concierge_[a-z_]+)/.exec(result.stderr)?.[1];return {data:null,error:{message:code??'fixture_rpc_failed'}};}
-   return {data:JSON.parse(result.stdout.trim().split('\n').reverse().find(line=>line.startsWith('{')||line.startsWith('['))!),error:null};
+   return {data:parseJsonLine(result.stdout),error:null};
   },storage:{upload:async(path,bytes,contentType)=>{
    if(objects.has(path)){assert.deepEqual(bytes,objects.get(path));return;}objects.set(path,bytes.slice());
    // Metadata-only adapter exercises SQL completion. This is not native Storage HTTP evidence.

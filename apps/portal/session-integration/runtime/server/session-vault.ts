@@ -41,7 +41,6 @@ export class SessionVault {
             const existing = this.store.read();
             if (existing) {
                 demand(existing.grant === grant, 409, 'account_conflict');
-                this.live();
                 return (await this.authorized()).view;
             }
             const context = await this.auth.context(credentials);
@@ -56,6 +55,26 @@ export class SessionVault {
             this.store.write(r);
             return this.viewOf(r, context.capabilities);
         });
+    }
+    private endIfCurrent(checkpoint: { epoch: number; csrf: string }) {
+        const latest = this.store.read();
+        if (latest && latest.epoch === checkpoint.epoch && latest.csrf === checkpoint.csrf && latest.status !== 'revoked') {
+            this.end(latest);
+        }
+    }
+    private async verifyContext(credentials: Credentials, checkpoint: { epoch: number; csrf: string }) {
+        let context;
+        try {
+            context = await this.auth.context(credentials);
+            const r = this.fence(checkpoint);
+            demand(context.ownerId === r.ownerId && context.providerSessionId === r.providerSessionId && context.capabilities.view, 403, 'forbidden');
+            return { context, r };
+        }
+        catch (error) {
+            const status = (error as { status?: number }).status;
+            if (status === 401 || status === 403) this.endIfCurrent(checkpoint);
+            throw error;
+        }
     }
     private async authorized(csrf?: string) {
         let r = this.live();
@@ -79,28 +98,12 @@ export class SessionVault {
             }
         }
         catch (error) {
-            const latest = this.store.read();
-            if (latest && latest.epoch === checkpoint.epoch && latest.csrf === checkpoint.csrf && latest.status !== 'revoked')
-                this.end(latest);
+            this.endIfCurrent(checkpoint);
             throw error;
         }
-        let context;
-        try {
-            context = await this.auth.context(credentials);
-            r = this.fence(checkpoint);
-            demand(context.ownerId === r.ownerId && context.providerSessionId === r.providerSessionId && context.capabilities.view, 403, 'forbidden');
-        }
-        catch (error) {
-            const status = (error as {
-                status?: number;
-            }).status;
-            if (status === 401 || status === 403) {
-                const latest = this.store.read();
-                if (latest && latest.epoch === checkpoint.epoch && latest.csrf === checkpoint.csrf && latest.status !== 'revoked')
-                    this.end(latest);
-            }
-            throw error;
-        }
+        const verified = await this.verifyContext(credentials, checkpoint);
+        const context = verified.context;
+        r = verified.r;
         if (context.sessionNotAfter != null) {
             r = {...r, absoluteAt: Math.min(r.absoluteAt, context.sessionNotAfter)};
             this.store.write(r); this.fence(checkpoint);
@@ -124,25 +127,12 @@ export class SessionVault {
                 result = await operation(credentials, view.capabilities);
             }
             catch (error) {
-                if ((error as {
-                    status?: number;
-                }).status === 401) {
-                    const r = this.store.read();
-                    if (r && r.epoch === checkpoint.epoch && r.csrf === checkpoint.csrf && r.status !== 'revoked')
-                        this.end(r);
-                }
+                if ((error as { status?: number }).status === 401) this.endIfCurrent(checkpoint);
                 throw error;
             }
             if (this.options.recheckContext) {
-                try {
-                    const context = await this.auth.context(credentials);
-                    let r = this.fence(checkpoint);
-                    demand(context.ownerId === r.ownerId && context.providerSessionId === r.providerSessionId && context.capabilities.view,403,'forbidden');
-                    if (context.sessionNotAfter != null) { r = {...r, absoluteAt:Math.min(r.absoluteAt,context.sessionNotAfter)}; this.store.write(r); }
-                } catch(error) {
-                    if ([401,403].includes((error as {status?:number}).status ?? 0)) { const r = this.store.read(); if(r && r.epoch===checkpoint.epoch && r.csrf===checkpoint.csrf && r.status!=='revoked')this.end(r); }
-                    throw error;
-                }
+                const { context, r } = await this.verifyContext(credentials, checkpoint);
+                if (context.sessionNotAfter != null) { this.store.write({ ...r, absoluteAt: Math.min(r.absoluteAt, context.sessionNotAfter) }); }
             }
             this.fence(checkpoint);
             return result;

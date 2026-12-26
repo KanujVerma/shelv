@@ -20,7 +20,7 @@ test('genuine instructions may coexist with confirmed no products but never impl
  const p:any=empty();p.baselineRoutine=[fixture().intakePresentation.baselineRoutine.find((s:any)=>s.kind==='instruction')];assert.equal(readIntakePresentation(p,[]).baselineRoutine.length,1);delete p.currentProductsStatus;assert.throws(()=>readIntakePresentation(p,[]),/invalid_input/);
 });
 test('real additions bind null current without fabricating a comparator',()=>{
- const p=noProductsPlan(),c=p.categoryCards[0],recommendations=[{id:c.recommendationId,slot:c.slot,currentProductId:null,proposedProductId:c.proposedProduct.id,priceCents:c.proposedProduct.displayPrice.cents,currency:'USD',rationale:c.reasons[0].body}];assert.equal(readPresentation(p,recommendations as any,[]).categoryCards[0].currentProduct,null);c.comparisons=fixture().presentation.categoryCards[0].comparisons;assert.throws(()=>readPresentation(p,recommendations as any,[]),/invalid_input/);
+ const p=noProductsPlan(),c=p.categoryCards[0],recommendations=[{id:c.recommendationId,slot:c.slot,currentProductId:null,proposedProductId:c.proposedProduct.id,priceCents:c.proposedProduct.displayPrice.cents,currency:'USD' as const,rationale:c.reasons[0].body}];assert.equal(readPresentation(p,recommendations,[]).categoryCards[0].currentProduct,null);c.comparisons=fixture().presentation.categoryCards[0].comparisons;assert.throws(()=>readPresentation(p,recommendations,[]),/invalid_input/);
 });
 
 test('follow-up context binds actual current identities and activation provenance',()=>{

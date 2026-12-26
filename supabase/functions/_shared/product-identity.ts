@@ -59,7 +59,7 @@ function conservativeText(value: string | undefined): string {
 }
 
 export function identityEvidenceText(value: string | undefined): string {
-  return conservativeText(value).replace(/[-‐‑]/g, " ").replace(/\s+/g, " ");
+  return conservativeText(value).replace(/[-‐‑]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 export function matchesIngredientEvidence(ingredients: string[], record: CatalogResolutionRecord): boolean {
@@ -92,8 +92,7 @@ export function normalizeIdentityText(value: string | undefined): string {
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .replace(/\s+/g, " ");
+    .trim();
 }
 
 export function normalizeBarcode(value: string | undefined): string | undefined {
@@ -354,7 +353,7 @@ export function resolveProductIdentity(
 
   const normalizedLabelText = normalizeIdentityText(evidence.labelText);
   const normalizedPackagingText = normalizeIdentityText(evidence.packagingText);
-  const candidateText = normalizeIdentityText([normalizedLabelText, normalizedPackagingText].filter(Boolean).join(" "));
+  const candidateText = [normalizedLabelText, normalizedPackagingText].filter(Boolean).join(" ");
   if (candidateText) {
     const tokenMatches = uniqueRecords(catalog.filter((record) => {
       const brandToken = normalizeIdentityText(record.brand);

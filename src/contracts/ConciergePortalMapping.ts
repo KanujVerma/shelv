@@ -77,7 +77,7 @@ export function mapConciergeAdvisorDirectory(value: unknown): ConciergeAdvisorDi
     const v = readObject(value), c = readObject(v.capabilities);
     for (const k of ['view','edit','publish','confirmPayments']) requireValue(typeof c[k] === 'boolean');
     return { capabilities: { view: c.view as boolean, edit: c.edit as boolean, publish: c.publish as boolean, confirmPayments: c.confirmPayments as boolean },
-      clients: readArray(v.clients).map(raw => { const x = readObject(raw); requireValue(['active','cancelled','revoked'].includes(String(x.enrollmentStatus)) && typeof x.hasDraft === 'boolean');
+      clients: readArray(v.clients).map(raw => { const x = readObject(raw); requireValue(typeof x.enrollmentStatus === 'string' && ['active','cancelled','revoked'].includes(x.enrollmentStatus) && typeof x.hasDraft === 'boolean');
         return { clientId: readUuid(x.clientId), displayName: readText(x.displayName, 200), enrollmentStatus: x.enrollmentStatus as 'active' | 'cancelled' | 'revoked', revision: readInteger(x.revision), publishedVersion: readInteger(x.publishedVersion), hasDraft: x.hasDraft as boolean }; }) };
   } catch { throw new Error('invalid_concierge_response'); }
 }

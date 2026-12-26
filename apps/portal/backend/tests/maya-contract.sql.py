@@ -10,8 +10,8 @@ F=Path(__file__).parents[1]/'source/tests/fixtures/concierge-maya.json'
 PROPOSAL=Path(__file__).parents[1]/'proposals/concierge_maya_contract.sql'
 without='--without-maya' in sys.argv
 if without:sys.argv.remove('--without-maya')
-q,ok,lit,call,write=p.q,p.ok,p.lit,p.call,p.write
-C,D,A,V,N=p.C,p.D,p.A,p.V,p.N
+ok,lit,call,write=p.ok,p.lit,p.call,p.write
+C,D,A=p.C,p.D,p.A
 
 class Maya(p.Preview):
  denied=p.m.Workflows.denied

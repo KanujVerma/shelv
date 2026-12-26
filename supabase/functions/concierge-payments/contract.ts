@@ -77,8 +77,9 @@ export function buildPaymentCall(raw: unknown, authenticatedOwnerId: string): Pa
   const owner = paymentUuid(authenticatedOwnerId), row = paymentObject(raw);
   if (row.action === 'client_read') { paymentKeys(row, ['action']); return { name: 'concierge_payment_view', args: { p_client_id: owner } }; }
   if (row.action === 'advisor_read') { paymentKeys(row, ['action', 'clientId']); return { name: 'concierge_payment_view', args: { p_client_id: paymentUuid(row.clientId) } }; }
-  const action = row.action; requirePayment(['issue_quote', 'submit_claim', 'confirm_payment', 'reject_claim','confirm_shipping_address'].includes(String(action)));
-  const advisor = ['issue_quote','confirm_payment','reject_claim'].includes(String(action));
+  const action = row.action;
+  requirePayment(typeof action === 'string' && ['issue_quote', 'submit_claim', 'confirm_payment', 'reject_claim', 'confirm_shipping_address'].includes(action));
+  const advisor = ['issue_quote','confirm_payment','reject_claim'].includes(action);
   const common = ['action', 'requestId', 'expectedRevision', ...(advisor ? ['clientId'] : [])];
   const target = advisor ? paymentUuid(row.clientId) : owner;
   const requestId = paymentUuid(row.requestId), revision = paymentInteger(row.expectedRevision);
@@ -98,18 +99,18 @@ export function buildPaymentCall(raw: unknown, authenticatedOwnerId: string): Pa
     else {
       payload.claimId = paymentUuid(row.claimId);
       if (action === 'confirm_payment') { requirePayment(row.bankReceiptVerified === true); payload.bankReceiptVerified = true; }
-      else { requirePayment(['not_received', 'amount_mismatch', 'duplicate_claim', 'wrong_recipient'].includes(String(row.reasonCode))); payload.reasonCode = row.reasonCode; }
+      else { requirePayment(typeof row.reasonCode === 'string' && ['not_received', 'amount_mismatch', 'duplicate_claim', 'wrong_recipient'].includes(row.reasonCode)); payload.reasonCode = row.reasonCode; }
     }
   }
   return { name: 'concierge_payment_write', args: { p_client_id: target, p_action: action as 'issue_quote' | 'submit_claim' | 'confirm_payment' | 'reject_claim'|'confirm_shipping_address', p_expected_revision: revision, p_request_id: requestId, p_payload: payload } };
 }
 function readQuote(raw: unknown): PaymentQuote {
-  const row = paymentObject(raw); requirePayment(row.currency === 'USD' && ['payable', 'superseded', 'settled'].includes(String(row.status)));
+  const row = paymentObject(raw); requirePayment(row.currency === 'USD' && typeof row.status === 'string' && ['payable', 'superseded', 'settled'].includes(row.status));
   return { id: paymentUuid(row.id), version: paymentInteger(row.version, 1), publicationVersion: paymentInteger(row.publicationVersion, 0),
     currency: 'USD', status: row.status as PaymentQuote['status'], ...quoteMoney(row) };
 }
 function readClaim(raw: unknown): PaymentClaim {
-  const row = paymentObject(raw); requirePayment(['submitted_unverified', 'confirmed', 'rejected'].includes(String(row.status)));
+  const row = paymentObject(raw); requirePayment(typeof row.status === 'string' && ['submitted_unverified', 'confirmed', 'rejected'].includes(row.status));
   return { id: paymentUuid(row.id), ...quoteBasis(row), status: row.status as PaymentClaim['status'], evidenceId: nullableUuid(row.evidenceId) };
 }
 /** Explicit allowlist: no bank references, evidence paths, advisor notes or health context. */
@@ -124,7 +125,7 @@ export function mapPaymentView(raw: unknown) {
       const quote = quotesById.get(claim.quoteId);
       requirePayment(quote && quote.version === claim.quoteVersion && quote.serviceCents === claim.serviceCents && quote.productTotalCents === claim.productCents && quote.totalCents === claim.totalCents && quote.shippingAddressVersion===claim.shippingAddressVersion);
     }
-    const serviceRaw=paymentObject(row.service);requirePayment(['unpaid','pending_publication','active','expired','cancelled'].includes(String(serviceRaw.status)));
+    const serviceRaw=paymentObject(row.service);requirePayment(typeof serviceRaw.status === 'string' && ['unpaid','pending_publication','active','expired','cancelled'].includes(serviceRaw.status));
     const service:ServiceAccess={status:serviceRaw.status as ServiceAccess['status'],period:period(serviceRaw.period)};
     requirePayment(service.status!=='pending_publication'||service.period===null);
     const shipping=row.shippingAddress===null?null:paymentObject(row.shippingAddress);

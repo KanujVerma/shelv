@@ -137,10 +137,6 @@ export interface HostedMembershipSession {
 
 // Canonical aliases for clarity across workstreams
 export type RoutinePlan = Routine;
-export type RoutineItem = RoutineStep;
-export type OrderStatus = RefillStatus;
-export type ProgressInsight = LearnedInsight;
-export type PhotoRecord = PhotoContextEntry;
 
 export interface RoutineSchedule {
   timing: 'am' | 'pm';

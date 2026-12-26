@@ -20,10 +20,11 @@ const kinds: readonly [ExperienceKind, string][] = [['reacted', 'I reacted to it
 /** User reports remain reports. The host owns record revisions and persistence. */
 export function ExperienceContext({ createRecordId, existing, initialDraft, availableProducts = [], onApply, onSkip, loading = false, error }: ExperienceContextProps) {
   const [edit, setEdit] = useState<ExperienceEdit>(() => existing ? prepareExperienceEdit(existing.draft, existing.revisionId) : { draft: createExperienceDraft(initialDraft?.id ?? createRecordId(), initialDraft), supersedesRevisionId: null });
-  const [symptomsText, setSymptomsText] = useState(() => existing?.draft.symptoms.join('\n') ?? '');
+  const seed = existing?.draft ?? initialDraft;
+  const [symptomsText, setSymptomsText] = useState(() => seed?.symptoms.join('\n') ?? '');
   const [validation, setValidation] = useState<string | null>(null);
-  const [detailsVisible, setDetailsVisible] = useState(() => Boolean(existing?.draft.occurred.start || existing?.draft.occurred.end || existing?.draft.symptoms.length || existing?.draft.note));
-  const [useDetailsVisible, setUseDetailsVisible] = useState(() => Boolean(existing?.draft.useContext));
+  const [detailsVisible, setDetailsVisible] = useState(() => Boolean(seed?.occurred.start || seed?.occurred.end || seed?.symptoms.length || seed?.note));
+  const [useDetailsVisible, setUseDetailsVisible] = useState(() => Boolean(seed?.useContext));
   const draft = edit.draft;
   const productChoices = [...new Map(availableProducts.map(product => [product.productId, product])).values()];
   const exactPackage = draft.reference.kind === 'catalog' ? unambiguousExperiencePackage(draft.reference.productId, availableProducts) : null;

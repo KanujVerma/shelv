@@ -39,7 +39,6 @@ export type SheetModel = { kind: 'loading' | 'error' | 'unknown'; title: string;
   ownerId: string | null; scanId: string } | {
   kind: 'result'; title: string; brand: string | null; status: string; detail: string;
   nextAction: string; image: SheetImage; binding: SheetBinding;
-  personalFit: null | { title: string; reason: string };
   requestedEvidence: RequestedEvidenceAction | null;
 };
 
@@ -113,7 +112,7 @@ export function buildScanResultSheet(input: SheetInput): SheetModel {
   return {
     kind: 'result', title, brand: identity?.brand ?? null, status,
     detail: description.detail, nextAction: description.nextAction,
-    image, binding, personalFit: null,
+    image, binding,
     requestedEvidence: requestedEvidenceFor(snapshot, binding, input.resolverResult),
   };
 }

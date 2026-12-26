@@ -37,10 +37,6 @@ export default function ComplexityScreen() {
   const router = useRouter();
   const { routineComplexity, setRoutineComplexity } = useOnboardingStore();
 
-  const handleSelect = (val: RoutineComplexity) => {
-    setRoutineComplexity(val);
-  };
-
   return (
     <View style={styles.container}>
       <ScrollView
@@ -64,7 +60,7 @@ export default function ComplexityScreen() {
                 description={opt.desc}
                 tags={[opt.stepsHint]}
                 selected={isSelected}
-                onPress={() => handleSelect(opt.value)}
+                onPress={() => setRoutineComplexity(opt.value)}
                 style={styles.cardItem}
               />
             );

@@ -47,7 +47,6 @@ m.BIN=BIN
 m.DB='preview_synthetic';m.MARKER='isolated synthetic preview acceptance only';m.q.__defaults__=(m.DB,)
 m.ENV={k:v for k,v in os.environ.items() if not k.startswith('PG')}
 m.ENV.update(PGPASSFILE=str(ROOT/'tests/never-created.pgpass'),PGSERVICEFILE='/dev/null',PGAPPNAME='isolated-synthetic-preview')
-m.CONNECTION=['-w','-h',str(ROOT),'-p','58427','-U','postgres']
 C,D,A,V,N=m.C,m.D,m.A,m.V,m.N
 q,ok,lit,call,write=m.q,m.ok,m.lit,m.call,m.write
 

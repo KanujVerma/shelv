@@ -2,7 +2,6 @@ import {ingredientButton} from '../client/ingredient-components.js';
 import {esc,money,title,safeUrl,clientPreview} from './model.js';
 import {catalog} from './catalog.js';
 import {ingredientContent,loadIngredientLibrary} from '../client/ingredient-library.js';
-export {ingredientContent} from '../client/ingredient-library.js';
 
 const ingredientNames={niacinamide:'Niacinamide',squalane:'Squalane',ceramides:'Ceramides',glycerin:'Glycerin'};
 const productIngredients={'cerave-pm':['niacinamide','ceramides'],'vanicream-daily':['squalane','ceramides'],'cerave-cleanser':['glycerin','ceramides'],'boj-relief-sun':['niacinamide']};

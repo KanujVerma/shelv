@@ -112,8 +112,8 @@ export function ProductEvidenceCapture({ onClose, onEvidenceReady, processor = p
       setKeyboardHeight(Math.min(event.endCoordinates.height, Math.round(windowHeight * 0.46)));
     });
     const hide = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
-    const didHide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
-    return () => { show.remove(); hide.remove(); didHide.remove(); };
+    const didHide = Platform.OS === 'ios' ? Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0)) : null;
+    return () => { show.remove(); hide.remove(); didHide?.remove(); };
   }, [windowHeight]);
 
   useEffect(() => {
@@ -392,14 +392,12 @@ export function ProductEvidenceCapture({ onClose, onEvidenceReady, processor = p
           </View>
           {showCorrection && !previewUri && <CameraGlass style={styles.modeMenu}>
             <ScrollView style={styles.controlScroll} contentContainerStyle={styles.controlContent}>
-              {previewUri && <Text style={styles.modeTitle}>Which part is in this photo?</Text>}
               <View style={styles.roleRow}>
                 {showCorrection && !previewUri && <Pressable accessibilityRole="button" accessibilityLabel="Auto" accessibilityState={{ selected: intent === 'auto' }} onPress={() => operations.whenIdle(() => { setIntent('auto'); latestIntent.current = 'auto'; animateOptions(); setShowCorrection(false); scanLocked.current = currentSession.current.evidence.some((item) => item.kind === 'barcode'); })} style={[styles.roleChip, intent === 'auto' && styles.roleChipActive]}>
                   <Text style={[styles.roleText, intent === 'auto' && styles.roleTextActive]}>Auto</Text>
                   {intent === 'auto' && <Icon name="check" size={18} color={colors.brandDark} />}
                 </Pressable>}
                 {captureRoles.map((item) => {
-                  if (previewUri && item === 'barcode') return null;
                   const saved = session.evidence.some((entry) => entry.role === item);
                   const selected = previewUri ? previewRole === item : intent === item;
                   return (

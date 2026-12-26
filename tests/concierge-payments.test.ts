@@ -121,7 +121,6 @@ test('initial service payment may precede publication without consuming days or 
 });
 
 test('client confirms a private immutable shipping-address version through an owner-derived action',()=>{
- const address={recipientName:'Synthetic Client',line1:'123 Example Lane',line2:'',city:'Example City',region:'CA',postalCode:'94500',countryCode:'US'};
  const command={action:'confirm_shipping_address',requestId,expectedRevision:4,address};
  const call=buildPaymentCall(command,clientId);assert.deepEqual(call,{name:'concierge_payment_write',args:{p_client_id:clientId,p_action:'confirm_shipping_address',p_expected_revision:4,p_request_id:requestId,p_payload:{address}}});
  assert.deepEqual(mapPaymentReceipt({revision:5,operation:'confirm_shipping_address',addressVersion:2,privateNote:'exclude'},call),{revision:5,operation:'confirm_shipping_address',addressVersion:2});

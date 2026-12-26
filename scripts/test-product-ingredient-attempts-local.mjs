@@ -210,8 +210,14 @@ check('restart before first continuation uses identity-creation metadata to reta
 check('crash before noncharging bind still aliases both original and resumed client UUIDs', () => assert.equal(sql(`select count(*) from public.product_ingredient_scan_aliases where scope_id='${crashScope}' and scan_session_id in ('${crashScope}','${crashClient}')`), '2'));
 // Exact-head review regressions: distinct writers must share one request namespace,
 // and a later eligible identity in the same logical Check must retain its budget.
+const until = async (test, description) => {
+ const deadline = Date.now() + 10_000;
+ while (Date.now() < deadline) { if (test()) return; await new Promise(resolve => setTimeout(resolve, 15)); }
+ throw new Error(`Barrier timed out: ${description}`);
+};
+const makeCheckRunner = (failures) => async (name, fn) => { try { await fn(); checks.push(name); } catch (error) { failures.push({ name, error: String(error) }); } };
 const reviewFailures = [];
-const reviewCheck = async (name, fn) => { try { await fn(); checks.push(name); } catch (error) { reviewFailures.push({ name, error: String(error) }); } };
+const reviewCheck = makeCheckRunner(reviewFailures);
 const caseSql = (n, user = owner) => `set role service_role; select (public.record_product_resolution('${user}','${requestId(n)}','scan','insufficient_evidence','manual_review',false,null,null,null,'{}','[]','[]')).id;`;
 const expectConflict = fn => assert.throws(fn, error => /23505/.test(String(error.stderr)));
 await reviewCheck('a photo request UUID cannot later create an ordinary case', async () => {
@@ -231,12 +237,7 @@ for (const caseFirst of [true, false]) await reviewCheck(`cross-writer race ${ca
  const caseWork = caseSql(n), reserveWork = statement('reserve_product_ingredient_panel', reserve(raceScope, n));
  const firstWork = caseFirst ? caseWork : reserveWork, secondWork = caseFirst ? reserveWork : caseWork;
  const first = asyncExec(psql, [...args(), '-c', `begin; ${firstWork} select pg_sleep(0.35); commit;`], { env: { ...env, PGAPPNAME: label }, encoding: 'utf8' });
- let sleeping = false;
- for (let i = 0; i < 100; i++) {
-  if (sql(`select exists(select 1 from pg_stat_activity where application_name='${label}' and wait_event='PgSleep')`) === 't') { sleeping = true; break; }
-  await new Promise(resolve => setTimeout(resolve, 10));
- }
- assert.ok(sleeping, 'First writer must hold its request namespace until the second starts');
+ await until(() => sql(`select exists(select 1 from pg_stat_activity where application_name='${label}' and wait_event='PgSleep')`) === 't', 'First writer must hold its request namespace until the second starts');
  const second = asyncExec(psql, [...args(), '-c', secondWork], { env, encoding: 'utf8' }).then(() => 'accepted', error => { assert.match(String(error.stderr), /23505/); return 'conflict'; });
  await first; assert.equal(await second, 'conflict');
  assert.equal(sql(`select (select count(*) from public.product_resolution_cases where user_id='${owner}' and request_id='${requestId(n)}') + (select count(*) from public.product_ingredient_panel_attempts where user_id='${owner}' and request_id='${requestId(n)}')`), '1');
@@ -280,7 +281,7 @@ check('owner deletion cascades standalone accounting', () => { assert.equal(sql(
 
 // Forward regressions use the same real RPCs/FKs and inherited S1 defaults.
 const followupFailures = [], concurrencyEvidence = [];
-const followupCheck = async (name, fn) => { try { await fn(); checks.push(name); } catch (error) { followupFailures.push({ name, error: String(error) }); } };
+const followupCheck = makeCheckRunner(followupFailures);
 const effective = name => sql(`select string_agg(acl.privilege_type,',' order by acl.privilege_type) from pg_class c cross join lateral aclexplode(acldefault('r',c.relowner)) acl where c.oid='public.${name}'::regclass and has_table_privilege('service_role',c.oid,acl.privilege_type)`);
 for (const [name, wanted] of [['product_ingredient_scan_sessions','INSERT,SELECT,UPDATE'],['product_ingredient_scan_aliases','INSERT,SELECT'],['product_ingredient_panel_attempts','INSERT,SELECT,UPDATE']]) {
  await followupCheck(`${name}: exact service privileges subtract inherited ALL`, async () => assert.equal(effective(name), wanted));
@@ -290,11 +291,6 @@ await followupCheck('service cannot rewrite an alias or delete it to recreate a 
   assert.throws(() => sql(`set role service_role; ${change}`), error => /42501/.test(String(error.stderr)));
  }
 });
-const until = async (test, description) => {
- const deadline = Date.now() + 10_000;
- while (Date.now() < deadline) { if (test()) return; await new Promise(resolve => setTimeout(resolve, 15)); }
- throw new Error(`Barrier timed out: ${description}`);
-};
 const worker = (label, work) => asyncExec(psql, [...args(), '-c', `set statement_timeout='15s'; ${work}`], { env: { ...env, PGAPPNAME: label }, encoding: 'utf8' })
  .then(({stdout}) => ({ ok: true, stdout }), error => ({ ok: false, code: String(error.stderr).match(/\b(?:40P01|23514|23503|42501|57014|55P03)\b/)?.[0], stderr: String(error.stderr) }));
 const beginGate = async (label, key) => {

@@ -97,7 +97,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ code: 'INGRESS_DISABLED', error: 'Product measurement is unavailable' }, 503);
   }
   try {
-    const { admin, userId } = await authenticate(req); // verifies the JWT with Supabase Auth
+    const { admin, userId } = await authenticate(req);
     if (req.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
       throw new ServiceError('INVALID_CONTENT_TYPE', 'JSON is required', 415);
     }

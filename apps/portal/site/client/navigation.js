@@ -12,7 +12,8 @@ export function defaultPlanTab(view){
 export function readClientLocation(url){
  const value=url.searchParams.get('clientView'),product=url.searchParams.get('product');
  if(!views.has(value))return null;
- return {section:product&&/^(?:card|step|routine):[a-zA-Z0-9_-]{1,100}$|^legacy:[a-zA-Z0-9_-]{1,100}:[a-zA-Z0-9_-]{1,100}$/.test(product)?'product':['recommendations','routine'].includes(value)?'plan':value,planTab:value==='routine'?'routine':'recommendations',productRef:product||null};
+ const validProduct=product&&/^(?:card|step|routine):[a-zA-Z0-9_-]{1,100}$|^legacy:[a-zA-Z0-9_-]{1,100}:[a-zA-Z0-9_-]{1,100}$/.test(product)?product:null;
+ return {section:validProduct?'product':['recommendations','routine'].includes(value)?'plan':value,planTab:value==='routine'?'routine':'recommendations',productRef:validProduct};
 }
 export function clientLocationHref(url,{section,planTab,productRef}){
  const next=new URL(url);next.searchParams.set('clientView',section==='plan'||section==='product'?planTab:section);

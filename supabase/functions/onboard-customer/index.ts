@@ -18,7 +18,7 @@ function errorResponse(code: string, message: string, status = 400) {
   });
 }
 
-function mapSkinProfileRow(row: any, userId: string) {
+function mapSkinProfileRow(row: Record<string, unknown>, userId: string) {
   return {
     id: row.id,
     userId,
@@ -40,9 +40,33 @@ function mapSkinProfileRow(row: any, userId: string) {
   };
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isOwnedSkinPhotoPath(
+  path: unknown,
+  userId: string,
+  angle: "front" | "left" | "right" | "shelf",
+): path is string {
+  if (typeof path !== "string" || path.includes("\\")) return false;
+  const parts = path.split("/");
+  if (parts.length !== 3) return false;
+  const [owner, folder, filename] = parts;
+  return owner === userId
+    && folder === angle
+    && filename.length > 0
+    && filename !== "."
+    && filename !== ".."
+    && !filename.includes("..");
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return errorResponse("METHOD_NOT_ALLOWED", "Method not allowed", 405);
   }
 
   try {
@@ -55,7 +79,6 @@ Deno.serve(async (req: Request) => {
     const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
     const supabaseServiceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-    // 1. Authenticate caller from JWT (handler-level defense in depth)
     const userClient = createClient(supabaseUrl, supabaseAnonKey, {
       global: { headers: { Authorization: authHeader } },
     });
@@ -80,34 +103,42 @@ Deno.serve(async (req: Request) => {
       throw error;
     }
 
-    // 2. Parse request body
-    const rawBody = await req.json();
-    const requestedSubmissionId: string | undefined = rawBody.submissionId;
-    const payload = rawBody.payload || rawBody;
-
-    // 3. Response-loss & Idempotent Replay Check:
-    // Check if the submission (or user's initial intake) is ALREADY committed
-    let committedQuery = adminClient
-      .from("onboarding_submissions")
-      .select("id, status")
-      .eq("user_id", userId)
-      .eq("status", "committed");
-
-    if (requestedSubmissionId) {
-      committedQuery = committedQuery.eq("id", requestedSubmissionId);
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return errorResponse("INVALID_PAYLOAD", "Request body must be valid JSON");
     }
+    if (!isPlainObject(rawBody)) {
+      return errorResponse("INVALID_PAYLOAD", "Request body must be a JSON object");
+    }
+    if (
+      rawBody.submissionId !== undefined
+      && rawBody.submissionId !== null
+      && (typeof rawBody.submissionId !== "string" || rawBody.submissionId.trim().length === 0)
+    ) {
+      return errorResponse("INVALID_PAYLOAD", "submissionId must be a non-empty string");
+    }
+    const requestedSubmissionId = typeof rawBody.submissionId === "string"
+      ? rawBody.submissionId.trim()
+      : undefined;
+    const rawPayload = rawBody.payload === undefined ? rawBody : rawBody.payload;
+    if (!isPlainObject(rawPayload)) {
+      return errorResponse("INVALID_PAYLOAD", "payload must be a JSON object");
+    }
+    const payload = rawPayload as Record<string, any>;
 
-    const { data: alreadyCommitted } = await committedQuery.maybeSingle();
-
-    if (alreadyCommitted) {
-      // Replay canonical committed result without repeating relational writes
+    const replayCommittedResponse = async (logLabel: string): Promise<Response | null> => {
       const { data: skinProfileRow, error: fetchErr } = await adminClient
         .from("skin_profiles")
         .select("*")
         .eq("user_id", userId)
         .maybeSingle();
-
-      if (!fetchErr && skinProfileRow && skinProfileRow.onboarding_completed) {
+      if (fetchErr) {
+        console.error(`onboard-customer ${logLabel} profile lookup failed:`, fetchErr.code, fetchErr.message);
+        return errorResponse("INTERNAL_ERROR", "Failed to load committed skin profile", 500);
+      }
+      if (skinProfileRow && skinProfileRow.onboarding_completed) {
         return new Response(
           JSON.stringify({
             userId,
@@ -122,17 +153,56 @@ Deno.serve(async (req: Request) => {
           }
         );
       }
+      return null;
+    };
+
+    let committedQuery = adminClient
+      .from("onboarding_submissions")
+      .select("id, status")
+      .eq("user_id", userId)
+      .eq("status", "committed");
+
+    if (requestedSubmissionId) {
+      committedQuery = committedQuery.eq("id", requestedSubmissionId);
     }
 
-    // 4. Validate payload requirements
-    if (!payload.primaryGoal) return errorResponse("INVALID_PAYLOAD", "Missing required field: primaryGoal");
-    if (!payload.routineComplexity) return errorResponse("INVALID_PAYLOAD", "Missing required field: routineComplexity");
-    if (!payload.costPreference) return errorResponse("INVALID_PAYLOAD", "Missing required field: costPreference");
-    if (!payload.middayFeel) return errorResponse("INVALID_PAYLOAD", "Missing required field: middayFeel");
+    const { data: alreadyCommitted, error: committedErr } = await committedQuery.maybeSingle();
+    if (committedErr) {
+      if (committedErr.code === "22P02") {
+        return errorResponse("INVALID_PAYLOAD", "Invalid submissionId format");
+      }
+      console.error("onboard-customer committed lookup failed:", committedErr.code, committedErr.message);
+      return errorResponse("INTERNAL_ERROR", "Failed to verify submission status", 500);
+    }
+
+    if (alreadyCommitted) {
+      const replay = await replayCommittedResponse("replay");
+      if (replay) return replay;
+    }
+
+    if (typeof payload.primaryGoal !== "string" || !payload.primaryGoal.trim()) {
+      return errorResponse("INVALID_PAYLOAD", "Missing required field: primaryGoal");
+    }
+    if (typeof payload.routineComplexity !== "string" || !payload.routineComplexity.trim()) {
+      return errorResponse("INVALID_PAYLOAD", "Missing required field: routineComplexity");
+    }
+    if (typeof payload.costPreference !== "string" || !payload.costPreference.trim()) {
+      return errorResponse("INVALID_PAYLOAD", "Missing required field: costPreference");
+    }
+    if (typeof payload.middayFeel !== "string" || !payload.middayFeel.trim()) {
+      return errorResponse("INVALID_PAYLOAD", "Missing required field: middayFeel");
+    }
+    if (payload.secondaryGoals !== undefined && !Array.isArray(payload.secondaryGoals)) {
+      return errorResponse("INVALID_PAYLOAD", "secondaryGoals must be an array");
+    }
+    if (payload.safetyContext !== undefined && payload.safetyContext !== null && !isPlainObject(payload.safetyContext)) {
+      return errorResponse("INVALID_PAYLOAD", "safetyContext must be an object");
+    }
 
     // Safety consistency validation
-    const pregnancyStatus = payload.safetyContext?.pregnancyStatus ?? "unanswered";
-    const isPregnantOrNursing = payload.safetyContext?.isPregnantOrNursing ?? false;
+    const safetyContext = isPlainObject(payload.safetyContext) ? payload.safetyContext : {};
+    const pregnancyStatus = safetyContext.pregnancyStatus ?? "unanswered";
+    const isPregnantOrNursing = safetyContext.isPregnantOrNursing ?? false;
 
     if (pregnancyStatus === "yes" && !isPregnantOrNursing) {
       return errorResponse("INVALID_PAYLOAD", "Safety contradiction: isPregnantOrNursing must be true when pregnancyStatus is yes");
@@ -141,8 +211,14 @@ Deno.serve(async (req: Request) => {
       return errorResponse("INVALID_PAYLOAD", "Safety contradiction: isPregnantOrNursing cannot be true when pregnancyStatus is not yes");
     }
 
-    const sensitivitiesStatus = payload.safetyContext?.sensitivitiesStatus ?? "unanswered";
-    const knownSensitivities = payload.safetyContext?.knownSensitivities ?? [];
+    const sensitivitiesStatus = safetyContext.sensitivitiesStatus ?? "unanswered";
+    if (safetyContext.knownSensitivities !== undefined && !Array.isArray(safetyContext.knownSensitivities)) {
+      return errorResponse("INVALID_PAYLOAD", "knownSensitivities must be an array");
+    }
+    if (safetyContext.activePrescriptions !== undefined && !Array.isArray(safetyContext.activePrescriptions)) {
+      return errorResponse("INVALID_PAYLOAD", "activePrescriptions must be an array");
+    }
+    const knownSensitivities = (safetyContext.knownSensitivities ?? []) as unknown[];
 
     if (sensitivitiesStatus === "reported" && knownSensitivities.length === 0) {
       return errorResponse("INVALID_PAYLOAD", "Safety contradiction: reported sensitivities requires non-empty knownSensitivities");
@@ -151,7 +227,6 @@ Deno.serve(async (req: Request) => {
       return errorResponse("INVALID_PAYLOAD", "Safety contradiction: none_known sensitivities contradicts provided sensitivities");
     }
 
-    // 5. Query active draft
     let draftQuery = adminClient
       .from("onboarding_submissions")
       .select("*")
@@ -163,92 +238,86 @@ Deno.serve(async (req: Request) => {
     }
 
     const { data: draft, error: draftErr } = await draftQuery.maybeSingle();
-    if (draftErr || !draft) {
+    if (draftErr) {
+      if (draftErr.code === "22P02") {
+        return errorResponse("INVALID_PAYLOAD", "Invalid submissionId format");
+      }
+      console.error("onboard-customer draft lookup failed:", draftErr.code, draftErr.message);
+      return errorResponse("INTERNAL_ERROR", "Failed to load active draft submission", 500);
+    }
+    if (!draft) {
       // Check if another concurrent request just committed it
-      const { data: racedCommit } = await adminClient
+      let racedQuery = adminClient
         .from("onboarding_submissions")
         .select("id, status")
         .eq("user_id", userId)
-        .eq("status", "committed")
-        .maybeSingle();
+        .eq("status", "committed");
+      if (requestedSubmissionId) {
+        racedQuery = racedQuery.eq("id", requestedSubmissionId);
+      }
+      const { data: racedCommit, error: racedErr } = await racedQuery.maybeSingle();
+      if (racedErr) {
+        console.error("onboard-customer raced commit lookup failed:", racedErr.code, racedErr.message);
+        return errorResponse("INTERNAL_ERROR", "Failed to verify submission status", 500);
+      }
 
       if (racedCommit) {
-        const { data: skinProfileRow } = await adminClient
-          .from("skin_profiles")
-          .select("*")
-          .eq("user_id", userId)
-          .maybeSingle();
-
-        if (skinProfileRow && skinProfileRow.onboarding_completed) {
-          return new Response(
-            JSON.stringify({
-              userId,
-              skinProfile: mapSkinProfileRow(skinProfileRow, userId),
-              proposedRoutine: null,
-              userProducts: [],
-              initialRoutineState: "pending_generation",
-            }),
-            {
-              status: 200,
-              headers: { ...corsHeaders, "Content-Type": "application/json" },
-            }
-          );
-        }
+        const replay = await replayCommittedResponse("raced");
+        if (replay) return replay;
       }
 
       return errorResponse("NO_ACTIVE_DRAFT", "No active draft onboarding submission found for user", 404);
     }
 
-    // 6. Photo path defense in depth (verify paths belong to caller's userId and expected folders)
-    const expectedFrontPrefix = `${userId}/front/`;
-    const expectedLeftPrefix = `${userId}/left/`;
-    const expectedRightPrefix = `${userId}/right/`;
-    const expectedShelfPrefix = `${userId}/shelf/`;
-
-    if (!draft.front_storage_path.startsWith(expectedFrontPrefix)) {
+    if (!isOwnedSkinPhotoPath(draft.front_storage_path, userId, "front")) {
       return errorResponse("INVALID_INTAKE", "Front photo path unauthorized or invalid", 400);
     }
-    if (!draft.left_storage_path.startsWith(expectedLeftPrefix)) {
+    if (!isOwnedSkinPhotoPath(draft.left_storage_path, userId, "left")) {
       return errorResponse("INVALID_INTAKE", "Left photo path unauthorized or invalid", 400);
     }
-    if (!draft.right_storage_path.startsWith(expectedRightPrefix)) {
+    if (!isOwnedSkinPhotoPath(draft.right_storage_path, userId, "right")) {
       return errorResponse("INVALID_INTAKE", "Right photo path unauthorized or invalid", 400);
     }
-    if (draft.shelf_storage_path && !draft.shelf_storage_path.startsWith(expectedShelfPrefix)) {
+    if (draft.shelf_storage_path !== null && draft.shelf_storage_path !== undefined && !isOwnedSkinPhotoPath(draft.shelf_storage_path, userId, "shelf")) {
       return errorResponse("INVALID_INTAKE", "Shelf photo path unauthorized or invalid", 400);
     }
 
-    // 7. Verify storage objects exist in private customer-skin-photos bucket
-    const verifyObjectExists = async (path: string | null | undefined): Promise<boolean> => {
-      if (!path) return false;
+    const verifyObjectExists = async (path: string | null | undefined): Promise<"exists" | "missing" | "error"> => {
+      if (!path) return "missing";
       try {
         const parts = path.split("/");
-        if (parts.length < 3) return false;
+        if (parts.length !== 3) return "missing";
         const folder = `${parts[0]}/${parts[1]}`;
         const filename = parts[2];
         const { data, error } = await adminClient.storage
           .from("customer-skin-photos")
           .list(folder, { search: filename });
-        if (error || !data) return false;
-        return data.some((item) => item.name === filename);
-      } catch {
-        return false;
+        if (error || !data) {
+          console.error("onboard-customer storage verification error:", error?.message || "missing response");
+          return "error";
+        }
+        return data.some((item) => item.name === filename) ? "exists" : "missing";
+      } catch (err: unknown) {
+        console.error("onboard-customer storage verification exception:", err instanceof Error ? err.message : "unknown");
+        return "error";
       }
     };
 
-    const [frontExists, leftExists, rightExists] = await Promise.all([
+    const [frontStatus, leftStatus, rightStatus, shelfStatus] = await Promise.all([
       verifyObjectExists(draft.front_storage_path),
       verifyObjectExists(draft.left_storage_path),
       verifyObjectExists(draft.right_storage_path),
+      draft.shelf_storage_path ? verifyObjectExists(draft.shelf_storage_path) : Promise.resolve<"missing">("missing"),
     ]);
 
-    if (!frontExists) return errorResponse("PHOTO_VERIFICATION_FAILED", "Missing required front photo in storage");
-    if (!leftExists) return errorResponse("PHOTO_VERIFICATION_FAILED", "Missing required left photo in storage");
-    if (!rightExists) return errorResponse("PHOTO_VERIFICATION_FAILED", "Missing required right photo in storage");
+    if (frontStatus === "error" || leftStatus === "error" || rightStatus === "error" || shelfStatus === "error") {
+      return errorResponse("STORAGE_UNAVAILABLE", "Unable to verify uploaded photos right now", 503);
+    }
+    if (frontStatus !== "exists") return errorResponse("PHOTO_VERIFICATION_FAILED", "Missing required front photo in storage");
+    if (leftStatus !== "exists") return errorResponse("PHOTO_VERIFICATION_FAILED", "Missing required left photo in storage");
+    if (rightStatus !== "exists") return errorResponse("PHOTO_VERIFICATION_FAILED", "Missing required right photo in storage");
 
-    const hasShelfPhoto = draft.shelf_storage_path
-      ? await verifyObjectExists(draft.shelf_storage_path)
-      : false;
+    const hasShelfPhoto = shelfStatus === "exists";
 
     // 8. Sanitize snapshot (strictly strip local file/ph/content URIs)
     const sanitizedSnapshot = {

@@ -14,6 +14,7 @@ import { colors, typography, spacing, radii, shadows } from '@/src/constants/the
 import { useRoutineStore } from '@/src/stores/routineStore';
 import { RoutineCard } from '@/src/components/routine/RoutineCard';
 import { Button } from '@/src/components/ui/Button';
+import { ScreenHeader } from '@/src/components/ui/ScreenHeader';
 
 export default function ReviewRoutineScreen() {
   const router = useRouter();
@@ -69,19 +70,7 @@ export default function ReviewRoutineScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.backButton}
-          accessible={true}
-          accessibilityLabel="Back to operations queue"
-        >
-          <Text style={styles.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.screenTitle}>Routine Review</Text>
-        <View style={{ width: 50 }} />
-      </View>
+      <ScreenHeader title="Routine Review" showBack hasBottomDivider />
 
       <ScrollView
         contentContainerStyle={[
@@ -98,7 +87,6 @@ export default function ReviewRoutineScreen() {
           </Text>
         </View>
 
-        {/* PROPOSED STEPS */}
         <Text style={styles.sectionTitle}>Proposed AM Steps</Text>
         {amSteps.map((step) => (
           <RoutineCard
@@ -117,7 +105,6 @@ export default function ReviewRoutineScreen() {
           />
         ))}
 
-        {/* FOUNDER CLINICAL NOTES */}
         <Text style={[styles.sectionTitle, { marginTop: spacing.lg }]}>
           Founder Clinical Notes
         </Text>
@@ -128,7 +115,6 @@ export default function ReviewRoutineScreen() {
           style={styles.notesInput}
         />
 
-        {/* ACTION BUTTONS */}
         <Button
           label="Approve & Publish to Customer"
           variant="brand"
@@ -145,29 +131,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.canvas,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle,
-  },
-  backButton: {
-    paddingVertical: spacing.xs,
-  },
-  backText: {
-    fontSize: typography.sizes.bodyRegular,
-    color: colors.brand,
-    fontWeight: typography.weights.semibold,
-  },
-  screenTitle: {
-    fontSize: typography.sizes.sectionTitle,
-    fontWeight: typography.weights.bold,
-    color: colors.ink,
   },
   scrollContent: {
     paddingHorizontal: spacing.lg,

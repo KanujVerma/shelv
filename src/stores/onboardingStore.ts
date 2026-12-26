@@ -362,10 +362,9 @@ export const useOnboardingStore = create<OnboardingState>((set) => ({
 
   setAdaptiveAnswer: (index, answer) =>
     set((state) => {
-      const updated = [...state.adaptiveFollowUps];
-      if (updated[index]) {
-        updated[index].answer = answer;
-      }
+      const updated = state.adaptiveFollowUps.map((item, i) =>
+        i === index ? { ...item, answer } : item
+      );
       return { adaptiveFollowUps: updated };
     }),
 
@@ -377,6 +376,7 @@ export const useOnboardingStore = create<OnboardingState>((set) => ({
 
   loadArthurDemoState: () => set({
     ...ARTHUR_DEMO_STATE,
+    adaptiveFollowUps: ARTHUR_DEMO_STATE.adaptiveFollowUps.map((item) => ({ ...item })),
     customerEditedProductIds: [],
     suppressedRecognitionKeys: [],
     suppressedRecognitionIds: [],

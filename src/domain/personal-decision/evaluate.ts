@@ -68,6 +68,22 @@ export const POLICY_VERSION = 'p0b-policy/3';
 /** Consequence precedence, not a numerical compatibility score. */
 export const CAUTION_PRECEDENCE: Finding['kind'][] = ['reproductive_context_caution', 'prior_product_reaction', 'routine_experience_caution', 'active_overlap', 'reported_ingredient_sensitivity', 'reactive_active'];
 const SUPPORTED_ROLES = new Set(['moisturizer','cleanser','sunscreen','serum','treatment']);
+const RETINOID_TOKENS = ['retinol', 'retinal', 'retinaldehyde', 'retinyl', 'tretinoin', 'adapalene', 'tazarotene'];
+const EXFOLIANT_TOKENS = ['glycolic acid', 'lactic acid', 'mandelic acid', 'salicylic acid'];
+const findActiveOverlaps = (
+    hasRetinoid: boolean,
+    hasExfoliant: boolean,
+    hasBp: boolean,
+    retinoid?: string,
+    exfoliant?: string,
+    bp?: boolean,
+): string[] => [
+    hasRetinoid ? retinoid ?? null : null,
+    hasRetinoid ? exfoliant ?? null : null,
+    hasExfoliant ? retinoid ?? null : null,
+    hasExfoliant ? exfoliant ?? null : null,
+    bp && hasBp ? 'benzoyl peroxide' : null,
+].filter((term): term is string => !!term);
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
 const contains = (ingredients: string[], token: string) => ingredients.some(i => new RegExp(`(^|[^a-z])${token}(?=$|[^a-z])`).test(i));
 /** Trusted typed boundary. Host establishes ownership, truth provenance and expected revisions. */
@@ -130,8 +146,8 @@ export function evaluatePersonalDecision(input: EvaluationInput): PersonalDecisi
     if (!profile)
         gap('profile_context', true);
     const ingredients = usable ? formula!.ingredients.map(normalize) : [];
-    const retinoid = ['retinol', 'retinal', 'retinaldehyde', 'retinyl', 'tretinoin', 'adapalene', 'tazarotene'].find(t => contains(ingredients, t));
-    const exfoliant = ['glycolic acid', 'lactic acid', 'mandelic acid', 'salicylic acid'].find(t => contains(ingredients, t));
+    const retinoid = RETINOID_TOKENS.find(t => contains(ingredients, t));
+    const exfoliant = EXFOLIANT_TOKENS.find(t => contains(ingredients, t));
     const bp = contains(ingredients, 'benzoyl peroxide');
     const active = retinoid ?? exfoliant ?? (bp ? 'benzoyl peroxide' : null);
     const profileEvidence = profile ? [...formulaFacts, context('profile', 'profile')] : [];
@@ -163,11 +179,14 @@ export function evaluatePersonalDecision(input: EvaluationInput): PersonalDecisi
             if (profile.treatments.state === 'unknown' || profile.treatments.state === 'withheld')
                 gap('current_treatments', true,undefined,profile.treatments.state==='withheld'?'withheld':'unknown');
             else {
-                const overlaps = [
-                    retinoid && profile.treatments.values.includes('topical_retinoid') ? retinoid : null,
-                    profile.treatments.values.includes('exfoliating_acid') ? retinoid ?? exfoliant : null,
-                    bp && profile.treatments.values.includes('benzoyl_peroxide') ? 'benzoyl peroxide' : null,
-                ].filter((term): term is string => !!term);
+                const overlaps = findActiveOverlaps(
+                    profile.treatments.values.includes('topical_retinoid'),
+                    profile.treatments.values.includes('exfoliating_acid'),
+                    profile.treatments.values.includes('benzoyl_peroxide'),
+                    retinoid,
+                    exfoliant,
+                    bp,
+                );
                 for (const term of new Set(overlaps)) {
                     const f = add('overlap', 'active_overlap', profileEvidence, 'caution', ingredientDisplay(term, 'treatment_overlap'));
                     gap('application_schedule', false, f);
@@ -239,14 +258,14 @@ export function evaluatePersonalDecision(input: EvaluationInput): PersonalDecisi
             const isCurrentCandidate = item.productId === b.productId && item.variantId === b.variantId && item.formulaVersionId === b.formulaVersionId;
             if (active && knownIngredients && item.ingredients.state === 'known' && !(input.intent === 'check_current' && isCurrentCandidate)) {
                 const current = item.ingredients.value.map(normalize);
-                const currentRetinoid = ['retinol', 'retinal', 'retinaldehyde', 'retinyl', 'tretinoin', 'adapalene', 'tazarotene'].some(t => contains(current, t));
-                const currentAcid = ['glycolic acid', 'lactic acid', 'mandelic acid', 'salicylic acid'].some(t => contains(current, t));
-                const currentBP = contains(current, 'benzoyl peroxide');
-                const overlaps = [
-                    retinoid && currentRetinoid ? retinoid : null,
-                    currentAcid ? retinoid ?? exfoliant : null,
-                    bp && currentBP ? 'benzoyl peroxide' : null,
-                ].filter((term): term is string => !!term);
+                const overlaps = findActiveOverlaps(
+                    RETINOID_TOKENS.some(t => contains(current, t)),
+                    EXFOLIANT_TOKENS.some(t => contains(current, t)),
+                    contains(current, 'benzoyl peroxide'),
+                    retinoid,
+                    exfoliant,
+                    bp,
+                );
                 for (const term of new Set(overlaps)) {
                     const overlapEvidence = [...formulaFacts, ...evidence, ...currentFormulaFacts,...routineFacts(item,'category')];
                     const f = add('overlap', 'active_overlap', overlapEvidence, 'caution', {kind:'routine_relation',routineItemIds:[item.id],role:item.category.state==='known'&&SUPPORTED_ROLES.has(item.category.value)&&routineFacts(item,'category').length?item.category.value:'unknown',timing:item.timing,frequency:item.frequency,evidenceIndexes:overlapEvidence.map((_,i)=>i)});

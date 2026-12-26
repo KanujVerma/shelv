@@ -20,7 +20,6 @@ import { CameraCapture } from '@/src/components/ui/CameraCapture';
 import { ShelfProductEditor } from '@/src/components/onboarding/ShelfProductEditor';
 import { Button } from '@/src/components/ui/Button';
 import { Icon } from '@/src/components/ui/Icon';
-import { Badge } from '@/src/components/ui/Badge';
 
 export default function ShelfScreen() {
   const router = useRouter();
@@ -80,10 +79,6 @@ export default function ShelfScreen() {
       } else confirmProduct(product, editor.product);
     } else addProduct(buildCustomerShelfProduct(manualId, details));
     setEditor(null);
-  };
-
-  const handleContinue = () => {
-    router.push('/(onboarding)/8-safety');
   };
 
   if (showCamera) {
@@ -272,7 +267,6 @@ export default function ShelfScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* If YES: show reaction list & button */}
           {hasBadReactions === true && (
             <View style={styles.reactionCardContainer}>
               {productReactions.length > 0 && (
@@ -320,7 +314,7 @@ export default function ShelfScreen() {
           label="Continue"
           variant="primary"
           size="large"
-          onPress={handleContinue}
+          onPress={() => router.push('/(onboarding)/8-safety')}
         />
       </View>
     </View>

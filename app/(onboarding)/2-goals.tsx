@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 import { colors, typography, spacing } from '@/src/constants/theme';
 import { useOnboardingStore } from '@/src/stores/onboardingStore';
 import { Goal, GoalLabels } from '@/src/types/schema';
@@ -42,10 +41,6 @@ export default function GoalsScreen() {
         setCurrentPrimary(goal);
       }
     }
-  };
-
-  const handleSelectPrimary = (goal: Goal) => {
-    setCurrentPrimary(goal);
   };
 
   const handleContinue = () => {
@@ -104,7 +99,7 @@ export default function GoalsScreen() {
                     key={goal}
                     label={meta.label}
                     selected={isPrimary}
-                    onSelect={() => handleSelectPrimary(goal)}
+                    onSelect={() => setCurrentPrimary(goal)}
                     style={styles.choiceChip}
                   />
                 );

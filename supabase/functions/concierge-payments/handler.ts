@@ -43,15 +43,16 @@ export async function handlePaymentRequest(request: Request, ports: PaymentPorts
   try {
     const user = await ports.authenticate(bearer[1], request.signal);
     if (!user) return reply(401, {code:'unauthorized'});
-    try { paymentUuid(user.id); } catch { return reply(401, {code:'unauthorized'}); }
+    let ownerId: string;
+    try { ownerId = paymentUuid(user.id); } catch { return reply(401, {code:'unauthorized'}); }
     if (user.is_anonymous !== false) return reply(403, {code:'forbidden'});
-    if (media === 'multipart/form-data') return reply(200, await uploadPaymentEvidence(request, user.id, bearer[1], ports));
+    if (media === 'multipart/form-data') return reply(200, await uploadPaymentEvidence(request, ownerId, bearer[1], ports));
     const raw = paymentObject(await paymentJson(request.body));
     if (raw.action === 'evidence_url') {
       paymentKeys(raw, ['action', 'evidenceId',...(raw.schemaVersion===2?['schemaVersion']:[])]);
       return reply(200, await readPaymentEvidence(paymentUuid(raw.evidenceId), bearer[1], ports, request.signal,raw.schemaVersion===2));
     }
-    const call = raw.schemaVersion===2?buildPaymentCallV2(raw,user.id):buildPaymentCall(raw, user.id), data = await paymentRpc(ports, bearer[1], call, request.signal);
+    const call = raw.schemaVersion===2?buildPaymentCallV2(raw,ownerId):buildPaymentCall(raw, ownerId), data = await paymentRpc(ports, bearer[1], call, request.signal);
     return reply(200,call.name==='concierge_payment_view_v2'?{...mapPaymentViewV2(data),legacyRecipient:paymentRecipient(ports.recipient)}:call.name==='concierge_payment_write_v2'?mapPaymentReceiptV2(data,call):call.name === 'concierge_payment_view' ? {...mapPaymentView(data), recipient:paymentRecipient(ports.recipient)} : mapPaymentReceipt(data, call));
   } catch (cause) {
     if (cause instanceof PaymentHttpError) return reply(cause.status, {code:cause.message});

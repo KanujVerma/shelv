@@ -172,24 +172,17 @@ export class RemoteDeriveService implements IDeriveService {
     const { submissionId, uploadTargets } = prepareData;
 
     // 2. Upload private skin photos directly to server-issued storage targets
-    const frontUri = payload.skinPhotos?.frontUri;
-    const leftUri = payload.skinPhotos?.leftUri;
-    const rightUri = payload.skinPhotos?.rightUri;
     const shelfUri = payload.skinPhotos?.shelfUri;
-
-    if (!uploadTargets?.front?.uploaded) {
-      if (!frontUri) throw new Error('Missing front photo URI for onboarding');
-      await uploadPhotoToStorage(uploadTargets.front.path, frontUri, client);
-    }
-
-    if (!uploadTargets?.left?.uploaded) {
-      if (!leftUri) throw new Error('Missing left photo URI for onboarding');
-      await uploadPhotoToStorage(uploadTargets.left.path, leftUri, client);
-    }
-
-    if (!uploadTargets?.right?.uploaded) {
-      if (!rightUri) throw new Error('Missing right photo URI for onboarding');
-      await uploadPhotoToStorage(uploadTargets.right.path, rightUri, client);
+    const requiredAngles: Array<['front' | 'left' | 'right', string | undefined]> = [
+      ['front', payload.skinPhotos?.frontUri],
+      ['left', payload.skinPhotos?.leftUri],
+      ['right', payload.skinPhotos?.rightUri],
+    ];
+    for (const [angle, uri] of requiredAngles) {
+      if (!uploadTargets?.[angle]?.uploaded) {
+        if (!uri) throw new Error(`Missing ${angle} photo URI for onboarding`);
+        await uploadPhotoToStorage(uploadTargets[angle].path, uri, client);
+      }
     }
 
     if (shelfUri && uploadTargets?.shelf && !uploadTargets.shelf.uploaded) {

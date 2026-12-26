@@ -5,6 +5,7 @@ import {
 } from "../_shared/runtime.ts";
 import {
   CatalogRequestError, parseCatalogRequest, projectCatalogSummary, publicSourceReference, resolveCatalogFormula,
+  type FormulaRow, type IdentifierRow,
 } from "./catalog.ts";
 import type { CatalogProductDetail, CatalogVariantDetail } from "../../../src/contracts/ProductCatalog.ts";
 
@@ -14,11 +15,6 @@ type ProductRow = {
   catalog_public_source_url: string | null; catalog_observed_at: string | null;
 };
 type VariantRow = { id: string; product_id: string; variant_name: string; region_code: string | null; package_size: string | null; catalog_public_source_url: string | null; catalog_observed_at: string | null; catalog_verification_status: 'provisional' | 'verified' };
-type FormulaRow = {
-  id: string; variant_id: string | null; ingredients: string[]; provenance_type: string;
-  source_reference: string; observed_at: string; verification_status: string;
-};
-type IdentifierRow = { variant_id: string; formula_version_id: string | null; source_authority: string; verified_at: string | null };
 
 async function search(admin: SupabaseClient, query: string, limit: number) {
   if (!query) return { items: [] };
@@ -81,7 +77,7 @@ async function detail(admin: SupabaseClient, productId: string, variantId?: stri
   const facts = allVariants.map((variant) => ({ variant, resolved: resolveCatalogFormula(variant.id, formulas, identifiers) }));
   const summary = projectCatalogSummary({
     product_id: row.id, brand: row.brand, name: row.name, category: row.category,
-    image_url: null, variant_count: allVariants.length,
+    variant_count: allVariants.length,
     formula_state: facts.some((fact) => fact.resolved.state === 'multiple_versions')
       || facts.filter((fact) => fact.resolved.state === 'verified').length > 1
       ? 'multiple_versions'
@@ -98,7 +94,10 @@ async function detail(admin: SupabaseClient, productId: string, variantId?: stri
       formulaState: resolved.state,
       ...(resolved.state === 'verified' ? { formula: resolved.formula } : {}),
     }));
-  return { product: { ...summary, sourceReference: publicSourceReference(row.catalog_public_source_url), observedAt: row.catalog_observed_at!, variants } };
+  if (!row.catalog_observed_at) {
+    throw new ServiceError('CATALOG_UNAVAILABLE', 'Product detail is temporarily unavailable', 503);
+  }
+  return { product: { ...summary, sourceReference: publicSourceReference(row.catalog_public_source_url), observedAt: row.catalog_observed_at, variants } };
 }
 
 Deno.serve(async (req: Request) => {

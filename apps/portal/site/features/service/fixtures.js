@@ -1,4 +1,4 @@
-import {serviceCommand,ensure,serviceCalendarDay} from './model.js';
+import {serviceCommand,serviceCalendarDay} from './model.js';
 const clone=value=>structuredClone(value);
 const failure=(status,code)=>{throw {status,code};};
 /** Each invocation owns its memory. Only the generic walkthrough uses this;

@@ -105,8 +105,7 @@ test('root result mounts one scroll-connected swipe sheet with complete content 
 
 test('an old closing animation cannot dismiss a replacement case or deliver twice', () => {
   const r = renderer();
-  let exports: any = {};
-  try { exports = r.load('src/components/check/result-sheet/ResultSheetSurface'); } catch { /* Missing feature is asserted below. */ }
+  const exports = r.load('src/components/check/result-sheet/ResultSheetSurface') as Record<string, any>;
   assert.equal(typeof exports.createSheetDismissGuard, 'function', 'sheet needs a local mount/key dismissal guard');
   let key = 'case-a';
   const delivered: string[] = [];

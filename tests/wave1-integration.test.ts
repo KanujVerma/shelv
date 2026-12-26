@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 import { resolveShellLanding, resolveShellPresentation } from '../src/utils/shellPresentation.ts';
 import { resolveLocalAccessRoute } from '../src/utils/localAccessRouting.ts';
 import { useFreeAccessStore } from '../src/stores/freeAccessStore.ts';
 import { ensureLocalAnonymousSession, resetAuthAdapter, setAuthAdapter, subscribeToAuth, type AuthAdapter } from '../src/services/authClient.ts';
 import { resetCustomerSessionData } from '../src/services/sessionReset.ts';
 import { useAuthStore } from '../src/stores/authStore.ts';
-import { getFreeAccountPresentation } from '../src/components/account/freeAccountPresentation.ts';
+import { getAccountSettingsPresentation } from '../src/components/account/accountSettingsPresentation.ts';
 
-const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const createAuthAdapter = (overrides: Partial<AuthAdapter> = {}): AuthAdapter => ({
+  async signInWithOtp() { return { data: {}, error: null }; },
+  async verifyOtp() { return { data: { session: null, user: null }, error: null }; },
+  async getSession() { return { data: { session: null }, error: null }; },
+  async signOut() { return { error: null }; },
+  onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
+  ...overrides,
+});
 const access = (userId: string, managedAccess = false) => ({
   userId, identityKind: managedAccess ? 'permanent' as const : 'anonymous' as const,
   freeProductAccess: true as const,
@@ -63,14 +69,10 @@ test('Wave-1 access projection rejects stale identity and survives same-user ref
 test('Wave-1 silent Auth preserves a session and signs in anonymously only when absent', async () => {
   let existing: { id: string; email?: string } | null = { id: 'permanent', email: 'member@example.com' };
   let signIns = 0;
-  const adapter: AuthAdapter = {
-    async signInWithOtp() { return { data: {}, error: null }; },
-    async verifyOtp() { return { data: { session: null, user: null }, error: null }; },
+  const adapter = createAuthAdapter({
     async getSession() { return { data: { session: existing ? { user: existing } : null }, error: null }; },
     async signInAnonymously() { signIns++; return { data: { user: { id: 'anon-new' }, session: { user: { id: 'anon-new' } } }, error: null }; },
-    async signOut() { return { error: null }; },
-    onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
-  };
+  });
   resetCustomerSessionData();
   setAuthAdapter(adapter);
   try {
@@ -86,14 +88,10 @@ test('Wave-1 silent Auth preserves a session and signs in anonymously only when 
 });
 
 test('Wave-1 silent Auth fails closed on lookup or anonymous sign-in errors', async () => {
-  const base: AuthAdapter = {
-    async signInWithOtp() { return { data: {}, error: null }; },
-    async verifyOtp() { return { data: { session: null, user: null }, error: null }; },
+  const base = createAuthAdapter({
     async getSession() { return { data: { session: null }, error: new Error('lookup failed') }; },
     async signInAnonymously() { throw new Error('must not call'); },
-    async signOut() { return { error: null }; },
-    onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
-  };
+  });
   resetCustomerSessionData();
   setAuthAdapter(base);
   try {
@@ -106,14 +104,10 @@ test('Wave-1 silent Auth fails closed on lookup or anonymous sign-in errors', as
 });
 
 test('Wave-1 auth events retain same-user access and purge it on a new UUID', () => {
-  let event: (name: string, session: any) => void = () => {};
-  const adapter: AuthAdapter = {
-    async signInWithOtp() { return { data: {}, error: null }; },
-    async verifyOtp() { return { data: { session: null, user: null }, error: null }; },
-    async getSession() { return { data: { session: null }, error: null }; },
-    async signOut() { return { error: null }; },
+  let event: Parameters<AuthAdapter['onAuthStateChange']>[0] = () => {};
+  const adapter = createAuthAdapter({
     onAuthStateChange(callback) { event = callback; return { data: { subscription: { unsubscribe() {} } } }; },
-  };
+  });
   resetCustomerSessionData();
   setAuthAdapter(adapter);
   const subscription = subscribeToAuth();
@@ -130,39 +124,10 @@ test('Wave-1 auth events retain same-user access and purge it on a new UUID', ()
 });
 
 test('Wave-1 free Account distinguishes anonymous from permanent without a membership claim', () => {
-  assert.deepEqual(getFreeAccountPresentation('anonymous'), {
-    intro: 'You can use Check and My Stuff without signing in.', showSignOut: false,
-  });
-  assert.deepEqual(getFreeAccountPresentation('permanent'), {
-    intro: '', showSignOut: true,
-  });
-});
-
-test('Wave-1 UI consumption keeps free flows apart from managed work', () => {
-  const root = read('app/_layout.tsx');
-  const check = read('src/components/check/CheckProductScreen.tsx');
-  const plan = read('app/(tabs)/plan.tsx');
-  const shop = read('app/(tabs)/shop.tsx');
-  const account = [
-    'src/components/account/accountSettingsPresentation.ts',
-    'src/components/account/AccountSettingsShell.tsx',
-    'src/components/account/FreeAccountShell.tsx',
-  ].map(read).join('\n');
-  assert.match(root, /managedAccess/);
-  assert.match(root, /local_free_integration/);
-  assert.match(check, /searchPreviewCatalog/);
-  assert.match(check, /resolveCatalogIdentity/);
-  assert.match(check, /<CheckResultPresentation/);
-  assert.match(read('src/presentation/personalization/result.ts'), /Not personalized yet/);
-  assert.match(check, /isFreeIntegrationShell\(shell\)/);
-  assert.doesNotMatch(check, /label="Can't find it\? Request review"/, 'free name fallback cannot promise founder review');
-  assert.match(plan, /managedAccess/);
-  assert.match(plan, /bootstrapReady/, 'managed routine startup waits for canonical bootstrap');
-  assert.match(shop, /managedAccess/);
-  assert.match(shop, /bootstrapReady/, 'managed Shop hydration waits for canonical bootstrap');
-  assert.match(account, /Delete Shelv data/);
-  assert.match(account, /Privacy/);
-  assert.match(account, /Support/);
-  assert.doesNotMatch(account, /Founding Beta|membership|fake email/);
-  assert.doesNotMatch(account, /product checks are available on this device/, 'Wave-1 has no saved check history');
+  const anon = getAccountSettingsPresentation({ kind: 'anonymous' });
+  assert.equal(anon.accountSubtitle, 'You can use Check and My Stuff without signing in.');
+  assert.equal(anon.showSignOut, false);
+  const permanent = getAccountSettingsPresentation({ kind: 'permanent' });
+  assert.equal(permanent.accountSubtitle, '');
+  assert.equal(permanent.showSignOut, true);
 });

@@ -23,10 +23,6 @@ export const CONTEXT_SAMPLES: Record<VoiceDictationContext, string[]> = {
   ],
 };
 
-export function shouldEmitDemoVoiceTranscript(isDev: boolean): boolean {
-  return isDev === true;
-}
-
 export function selectDemoVoiceTranscript(
   context: VoiceDictationContext,
   sampleIndex: number

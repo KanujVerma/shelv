@@ -84,11 +84,8 @@ export default function RootLayout() {
     let lastForegroundRefreshAt = 0;
     const refreshEstablishedMembership = () => {
       if (freeIntegration) {
-        const auth = useAuthStore.getState();
-        const projection = useFreeAccessStore.getState();
-        if (auth.status === 'SIGNED_IN' && projection.status === 'READY' && projection.userId === auth.sessionUserId) {
-          projection.reset();
-        }
+        // Free access is resolved once per session/auth transition; resetting on
+        // foreground focus unmounts the navigation stack and drops screen state.
         return;
       }
       const auth = useAuthStore.getState();
@@ -133,7 +130,7 @@ export default function RootLayout() {
         document.removeEventListener('visibilitychange', onVisible);
       }
     };
-  }, [remoteEnabled, freeIntegration, managedAccess]);
+  }, [remoteEnabled, freeIntegration]);
 
   // Initialize session and subscribe to auth changes in remote mode
   useEffect(() => {
@@ -191,7 +188,7 @@ export default function RootLayout() {
       if (route) router.replace(route);
       return;
     }
-    if (authStatus !== 'INITIALIZING' && redirectRoute) router.replace(redirectRoute as any);
+    if (authStatus !== 'INITIALIZING' && redirectRoute) router.replace(redirectRoute);
   }, [remoteEnabled, hostedScanner, scannerEntry, localFreeIntegration, localReady, access, segments, entryParams.p0b, entryParams.entry, entryParams.mode, authStatus, redirectRoute]);
 
   if ((localFreeIntegration && (authError || accessStatus === 'ERROR')) || (hostedScanner && scannerEntry === 'error')) {
@@ -225,44 +222,44 @@ export default function RootLayout() {
           animation: 'fade',
         }}
       >
-        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="index" />
         <Stack.Protected guard={hostedScanner ? scannerEntry === 'auth' : (!localFreeIntegration && (!remoteEnabled || destination.type === 'AUTH_LOGIN'))}>
-          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+          <Stack.Screen name="(auth)" />
         </Stack.Protected>
         <Stack.Protected guard={!freeIntegration && remoteEnabled && destination.type === 'REMOTE_HOLDING'}>
-          <Stack.Screen name="holding" options={{ headerShown: false }} />
+          <Stack.Screen name="holding" />
         </Stack.Protected>
         <Stack.Protected guard={!freeIntegration && remoteEnabled && destination.type === 'REMOTE_MEMBERSHIP'}>
-          <Stack.Screen name="membership/index" options={{ headerShown: false }} />
+          <Stack.Screen name="membership/index" />
         </Stack.Protected>
         <Stack.Protected guard={freeIntegration ? managedAccess : (!remoteEnabled || destination.type === 'REMOTE_ONBOARDING')}>
-          <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
+          <Stack.Screen name="(onboarding)" />
         </Stack.Protected>
         <Stack.Protected guard={hostedScanner ? scannerEntry === 'check' : (localFreeIntegration ? localReady : (!remoteEnabled || destination.type === 'REMOTE_TABS'))}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="profile/index" options={{ headerShown: false }} />
-          <Stack.Screen name="shop/scan" options={{ headerShown: false }} />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="profile/index" />
+          <Stack.Screen name="shop/scan" />
         </Stack.Protected>
         <Stack.Protected guard={canOpenPersonalizationRoute(shell, localReady)}>
-          <Stack.Screen name="personalize/index" options={{ headerShown: false }} />
+          <Stack.Screen name="personalize/index" />
         </Stack.Protected>
         <Stack.Protected guard={freeIntegration ? managedAccess : (!remoteEnabled || destination.type === 'REMOTE_TABS')}>
-          <Stack.Screen name="orders/index" options={{ headerShown: false }} />
-          <Stack.Screen name="insights/[id]" options={{ headerShown: false }} />
-          <Stack.Screen name="shop/[productId]" options={{ headerShown: false }} />
-          <Stack.Screen name="check-in/index" options={{ presentation: 'modal', headerShown: false }} />
-          <Stack.Screen name="refill/index" options={{ presentation: 'modal', headerShown: false }} />
+          <Stack.Screen name="orders/index" />
+          <Stack.Screen name="insights/[id]" />
+          <Stack.Screen name="shop/[productId]" />
+          <Stack.Screen name="check-in/index" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="refill/index" options={{ presentation: 'modal' }} />
         </Stack.Protected>
         <Stack.Protected guard={__DEV__ && publicEnvironment.buildFlavor === 'development' && shell === 'scanner_first_preview'}>
-          <Stack.Screen name="check-preview" options={{ headerShown: false }} />
+          <Stack.Screen name="check-preview" />
         </Stack.Protected>
         <Stack.Protected guard={__DEV__ && publicEnvironment.buildFlavor === 'development' && shell !== 'legacy' && (!localFreeIntegration || localReady)}>
-          <Stack.Screen name="personalize/fixture" options={{ headerShown: false }} />
+          <Stack.Screen name="personalize/fixture" />
         </Stack.Protected>
         <Stack.Protected guard={!remoteEnabled}>
-          <Stack.Screen name="founder/index" options={{ headerShown: false }} />
-          <Stack.Screen name="founder/review-routine" options={{ headerShown: false }} />
-          <Stack.Screen name="founder/refills" options={{ headerShown: false }} />
+          <Stack.Screen name="founder/index" />
+          <Stack.Screen name="founder/review-routine" />
+          <Stack.Screen name="founder/refills" />
         </Stack.Protected>
       </Stack>
     </SafeAreaProvider>

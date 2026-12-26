@@ -40,17 +40,17 @@ export type StoryStage = {id:string;title:string;section:'plan'|'routine'|'check
 export type WalkthroughSnapshot = {schemaVersion:1;caseId:string;versionId:string;presentation:Presentation;stages:StoryStage[]};
 function stage(value: unknown): StoryStage {
     const v = record(value); keys(v, ['id','title','section','day','body','messages'], ['events','review','instructionUpdates']);
-    requireWalkthrough(['plan','routine','checkins','payments','profile','service'].includes(String(v.section)));
+    requireWalkthrough(typeof v.section === 'string' && ['plan','routine','checkins','payments','profile','service'].includes(v.section));
     const result: StoryStage = {id:stableId(v.id),title:text(v.title,200),section:v.section as StoryStage['section'],day:day(v.day),body:text(v.body,4000,true),messages:list(v.messages,20,m => {const x=record(m);keys(x,['speaker','text']);return {speaker:text(x.speaker,120),text:text(x.text,2000)};})};
     if (v.events !== undefined) result.events = list(v.events,20,e => {
-        const x=record(e);requireWalkthrough(['decide','receive','start'].includes(String(x.action)));
+        const x=record(e);requireWalkthrough(typeof x.action === 'string' && ['decide','receive','start'].includes(x.action));
         keys(x,['action','recommendationId',...(x.action==='decide'?['choice']:x.action==='start'?['startedOn']:[])]);
         const recommendationId=stableId(x.recommendationId);
         if(x.action==='decide'){requireWalkthrough(x.choice==='approved'||x.choice==='declined');return {action:'decide',recommendationId,choice:x.choice};}
         return x.action==='start'?{action:'start',recommendationId,startedOn:day(x.startedOn)}:{action:'receive',recommendationId};
     });
     if (v.review !== undefined) {
-        const x=record(v.review);keys(x,['channel','occurredOn','summary','reportedUse','decision','nextReviewOn']);requireWalkthrough(['text','phone','video','in_person'].includes(String(x.channel)));
+        const x=record(v.review);keys(x,['channel','occurredOn','summary','reportedUse','decision','nextReviewOn']);requireWalkthrough(typeof x.channel === 'string' && ['text','phone','video','in_person'].includes(x.channel));
         result.review={channel:x.channel as StoryReview['channel'],occurredOn:day(x.occurredOn),summary:text(x.summary,4000),reportedUse:text(x.reportedUse,4000),decision:text(x.decision,4000),nextReviewOn:day(x.nextReviewOn)};
         requireWalkthrough(result.review.occurredOn<=result.day&&result.review.nextReviewOn>=result.review.occurredOn);
     }

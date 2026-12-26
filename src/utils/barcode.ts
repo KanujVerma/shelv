@@ -48,12 +48,6 @@ export function getBarcodeLookupKeys(rawBarcode: string): string[] {
     keys.add(`0${normalized}`);
   }
 
-  // If original had a leading zero and was 13 digits, ensure both are present
-  const digitsOnly = rawBarcode.replace(/\D/g, '');
-  if (digitsOnly.length === 13 && digitsOnly.startsWith('0')) {
-    keys.add(digitsOnly);
-  }
-
   return Array.from(keys);
 }
 

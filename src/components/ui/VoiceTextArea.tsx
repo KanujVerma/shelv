@@ -49,11 +49,10 @@ export const VoiceTextArea: React.FC<VoiceTextAreaProps> = ({
 
   const handleVoiceTranscript = (transcript: string) => {
     if (!transcript) return;
-    if (!value || value.trim().length === 0) {
-      onChangeText(transcript);
-    } else {
-      onChangeText(`${value.trim()} ${transcript}`);
-    }
+    const next = !value || value.trim().length === 0
+      ? transcript
+      : `${value.trim()} ${transcript}`;
+    onChangeText(maxLength !== undefined ? next.slice(0, maxLength) : next);
   };
 
   const { isListening, start, stop } = useVoiceDictation({
@@ -64,7 +63,7 @@ export const VoiceTextArea: React.FC<VoiceTextAreaProps> = ({
 
   return (
     <View style={[styles.wrapper, style]}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {Boolean(label) && <Text style={styles.label}>{label}</Text>}
 
       <View
         style={[

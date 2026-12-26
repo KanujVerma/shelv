@@ -109,7 +109,7 @@ export function resolveAuthRoute(options: ResolveRouteOptions): AuthRouteDestina
 export function getAuthRedirectRoute(
   currentRoute: string[] | string,
   destination: AuthRouteDestination
-): string | null {
+): AuthRouteDestination['route'] {
   if (!destination.route) {
     return null;
   }

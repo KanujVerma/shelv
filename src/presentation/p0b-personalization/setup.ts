@@ -81,7 +81,7 @@ export function removeSetupProduct(bundle: SetupBundle, id: string): SetupBundle
  * not a new outcome kind and not an ingredient cause. The current evaluator does not read those symptom strings.
  */
 export function experienceFromNotice(id: string, reference: RoutineReference, notice: SetupNotice): ExperienceDraft {
-  const base = createExperienceDraft(id, { ...createExperienceDraft(id), reference });
+  const base = { ...createExperienceDraft(id), reference: { ...reference } };
   const mapped: Record<SetupNotice, { kind: ExperienceKind; symptoms: string[] }> = {
     irritated: { kind: 'reacted', symptoms: [] },
     broke_out: { kind: 'reacted', symptoms: ['Breakouts'] },

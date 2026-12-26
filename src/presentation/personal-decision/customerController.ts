@@ -42,17 +42,18 @@ export class CustomerController {
     this.publish({ checkIntent: 'unanswered', decision: { kind: 'idle' } });
   }
   setOriginSnapshot(ownerId: string | null, snapshot: ProductTruthSnapshotV1 | null) {
-    if (ownerId === this.state.ownerId) this.selectCheckCase(snapshot?.resolutionCaseId ?? null);
+    if (ownerId !== this.state.ownerId) return;
+    this.selectCheckCase(snapshot?.resolutionCaseId ?? null);
     const projected = snapshot ? projectTrustedSnapshot({ snapshot }) : null;
     const identity = projected?.identity.state === 'known' ? projected.identity.value : null;
     const formula = projected?.formula.state === 'known' ? projected.formula.value : null;
-    this.publish({ originReference: ownerId && this.state.ownerId === ownerId && identity && snapshot?.product ? { kind: 'catalog', label: [snapshot.product.brand, snapshot.product.name].filter(Boolean).join(' '), productId: identity.productId, variantId: identity.variantId, formulaVersionId: formula?.formulaVersionId ?? null } : null });
+    this.publish({ originReference: ownerId && identity && snapshot?.product ? { kind: 'catalog', label: [snapshot.product.brand, snapshot.product.name].filter(Boolean).join(' '), productId: identity.productId, variantId: identity.variantId, formulaVersionId: formula?.formulaVersionId ?? null } : null });
   }
   async load(): Promise<boolean> {
     const owner = this.state.ownerId, generation = this.generation, sequence = ++this.loadSequence;
     if (!owner) return false;
     this.publish({ status: 'loading', error: null, decision: { kind: 'idle' } });
-    try { const context = await this.gateway.load(owner); if (generation !== this.generation || sequence !== this.loadSequence) return false; if (context.ownerId !== owner || context.profile && context.profile.ownerId !== owner || context.routine && context.routine.ownerId !== owner || context.experiences.some(item => item.ownerId !== owner)) throw new Error('OWNER_MISMATCH'); this.historyCursor = context.historyTruncated ? undefined : null; this.publish({ context, status: 'ready' }); void this.loadDisplayLabels(); return true; }
+    try { const context = await this.gateway.load(owner); if (generation !== this.generation || sequence !== this.loadSequence) return false; if (!isContextOwnedBy(context, owner)) throw new Error('OWNER_MISMATCH'); this.historyCursor = context.historyTruncated ? undefined : null; this.publish({ context, status: 'ready' }); void this.loadDisplayLabels(); return true; }
     catch { if (generation === this.generation && sequence === this.loadSequence) this.publish({ context: null, status: 'error', error: 'Your context could not be loaded. Please try again.' }); return false; }
   }
   async loadDisplayLabels(): Promise<void> {
@@ -77,7 +78,7 @@ export class CustomerController {
   }
   async save(input: CustomerWrite): Promise<boolean> {
     const owner = this.state.ownerId, context = this.state.context, generation = this.generation;
-    if (!owner || !context || context.ownerId !== owner || context.profile && context.profile.ownerId !== owner || context.routine && context.routine.ownerId !== owner || context.experiences.some(item => item.ownerId !== owner) || this.writingGeneration === generation) return false;
+    if (!owner || !context || !isContextOwnedBy(context, owner) || this.writingGeneration === generation) return false;
     this.writingGeneration = generation;
     const key = JSON.stringify(input);
     if (!this.pending || this.pending.key !== key) this.pending = { key, request: { ...JSON.parse(key), requestId: this.createId(), baseRevision: context.revision } };
@@ -95,7 +96,7 @@ export class CustomerController {
     if (checkIntent !== undefined && checkIntent !== this.state.checkIntent) this.publish({ checkIntent, decision: { kind: 'idle' } });
     const intent = this.state.checkIntent;
     const owner = this.state.ownerId, context = this.state.context, generation = this.generation, sequence = ++this.evaluationSequence;
-    if (!owner || !context || context.ownerId !== owner || context.profile && context.profile.ownerId !== owner || context.routine && context.routine.ownerId !== owner || context.experiences.some(item => item.ownerId !== owner) || !snapshot) { this.publish({ decision: { kind: 'unavailable', reason: "We don't have enough product evidence for a personal decision. Product facts are still available." } }); return; }
+    if (!owner || !context || !isContextOwnedBy(context, owner) || !snapshot) { this.publish({ decision: { kind: 'unavailable', reason: "We don't have enough product evidence for a personal decision. Product facts are still available." } }); return; }
     const key = JSON.stringify([owner, context.revision, snapshot.resolutionCaseId, snapshot.snapshotId, intent]);
     if (!this.pendingAssessment || this.pendingAssessment.key !== key) this.pendingAssessment = { key, request: { operation: 'evaluate', requestId: this.createId(), caseId: snapshot.resolutionCaseId, snapshotId: snapshot.snapshotId, checkIntent: intent } };
     const request = this.pendingAssessment.request;
@@ -104,15 +105,9 @@ export class CustomerController {
       if (generation !== this.generation || sequence !== this.evaluationSequence || this.state.context?.revision !== context.revision) return;
       if (result.kind !== 'ready') { this.publish({ decision: result }); return; }
       const binding = result.expectedBinding, truth = result.truthRef;
-      const projected = projectTrustedSnapshot({ snapshot });
-      const identity = projected.identity.state === 'known' ? projected.identity.value : null;
-      const formula = projected.formula.state === 'known' ? projected.formula.value : null;
-      const boundary = `p0a/v1:${snapshot.resolverVersion}` + (truth.categoryBoundaryRevision ? `:category:${truth.categoryBoundaryRevision}` : '');
-      // Independent server-loaded source binding is checked against the live owner/context and originating immutable envelope.
-      if (truth.caseId !== snapshot.resolutionCaseId || truth.snapshotId !== snapshot.snapshotId || truth.caseRevision !== snapshot.caseRevision || truth.resolverVersion !== snapshot.resolverVersion || truth.sourceBoundaryRevision !== boundary || binding.sourceBoundaryRevision !== boundary || binding.productSnapshotRevision !== String(snapshot.caseRevision)
-        || result.runtime !== 'authoritative' || result.ownerId !== owner || result.contextRevision !== context.revision || result.snapshotRef.caseId !== snapshot.resolutionCaseId || result.snapshotRef.snapshotId !== snapshot.snapshotId
-        || binding.checkIntent !== intent || binding.ownerId !== owner || binding.productSnapshotId !== snapshot.snapshotId || binding.profileRevision !== (context.profile?.id ?? null) || binding.routineRevision !== (context.routine?.id ?? null) || binding.historyRevision !== context.historyRevision
-        || binding.productId !== (identity?.productId ?? null) || binding.variantId !== (identity?.variantId ?? null) || binding.formulaVersionId !== (formula?.formulaVersionId ?? null)) throw new Error('STALE_DECISION');
+      if (result.runtime !== 'authoritative' || result.ownerId !== owner
+        || result.snapshotRef.caseId !== snapshot.resolutionCaseId || result.snapshotRef.snapshotId !== snapshot.snapshotId
+        || !matchesBoundSnapshot(owner, context, snapshot, intent, result.contextRevision, binding, truth)) throw new Error('STALE_DECISION');
       if (result.packet.id !== request.requestId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(result.assessmentId)) throw new Error('ASSESSMENT_MISMATCH');
       if (describePersonalDecision(result.packet, binding).kind !== 'ready') throw new Error('INVALID_PACKET');
       this.pendingAssessment = null;
@@ -121,18 +116,53 @@ export class CustomerController {
   }
 }
 
-/** A synchronous render gate prevents a previous product's decision flashing under a new heading. */
-export function selectVisibleCustomerDecision(state: CustomerState, ownerId: string | null, snapshot: ProductTruthSnapshotV1 | null): Extract<CustomerDecision, { kind: 'ready' }> | null {
-  if (!ownerId || !snapshot || state.ownerId !== ownerId || state.context?.ownerId !== ownerId || state.decision.kind !== 'ready') return null;
-  const decision = state.decision, binding = decision.expectedBinding, truth = decision.truthRef;
+function isContextOwnedBy(context: CustomerState['context'], owner: string): boolean {
+  return Boolean(
+    context &&
+    context.ownerId === owner &&
+    (!context.profile || context.profile.ownerId === owner) &&
+    (!context.routine || context.routine.ownerId === owner) &&
+    context.experiences.every(item => item.ownerId === owner),
+  );
+}
+
+function matchesBoundSnapshot(
+  ownerId: string,
+  context: NonNullable<CustomerState['context']>,
+  snapshot: ProductTruthSnapshotV1,
+  checkIntent: CheckIntent,
+  contextRevision: number,
+  binding: DecisionBinding,
+  truth: DecisionTruthRef,
+): boolean {
   const projected = projectTrustedSnapshot({ snapshot });
   const identity = projected.identity.state === 'known' ? projected.identity.value : null;
   const formula = projected.formula.state === 'known' ? projected.formula.value : null;
   const boundary = `p0a/v1:${snapshot.resolverVersion}` + (truth.categoryBoundaryRevision ? `:category:${truth.categoryBoundaryRevision}` : '');
-  if (binding.checkIntent !== state.checkIntent || decision.contextRevision !== state.context.revision || binding.ownerId !== ownerId || binding.productSnapshotId !== snapshot.snapshotId || binding.productSnapshotRevision !== String(snapshot.caseRevision) || binding.sourceBoundaryRevision !== boundary || truth.sourceBoundaryRevision !== boundary
-    || truth.snapshotId !== snapshot.snapshotId || truth.caseId !== snapshot.resolutionCaseId || truth.caseRevision !== snapshot.caseRevision || truth.resolverVersion !== snapshot.resolverVersion
-    || binding.profileRevision !== (state.context.profile?.id ?? null) || binding.routineRevision !== (state.context.routine?.id ?? null) || binding.historyRevision !== state.context.historyRevision
-    || binding.productId !== (identity?.productId ?? null) || binding.variantId !== (identity?.variantId ?? null) || binding.formulaVersionId !== (formula?.formulaVersionId ?? null)) return null;
+  return truth.caseId === snapshot.resolutionCaseId
+    && truth.snapshotId === snapshot.snapshotId
+    && truth.caseRevision === snapshot.caseRevision
+    && truth.resolverVersion === snapshot.resolverVersion
+    && truth.sourceBoundaryRevision === boundary
+    && binding.sourceBoundaryRevision === boundary
+    && binding.productSnapshotRevision === String(snapshot.caseRevision)
+    && contextRevision === context.revision
+    && binding.checkIntent === checkIntent
+    && binding.ownerId === ownerId
+    && binding.productSnapshotId === snapshot.snapshotId
+    && binding.profileRevision === (context.profile?.id ?? null)
+    && binding.routineRevision === (context.routine?.id ?? null)
+    && binding.historyRevision === context.historyRevision
+    && binding.productId === (identity?.productId ?? null)
+    && binding.variantId === (identity?.variantId ?? null)
+    && binding.formulaVersionId === (formula?.formulaVersionId ?? null);
+}
+
+/** A synchronous render gate prevents a previous product's decision flashing under a new heading. */
+export function selectVisibleCustomerDecision(state: CustomerState, ownerId: string | null, snapshot: ProductTruthSnapshotV1 | null): Extract<CustomerDecision, { kind: 'ready' }> | null {
+  if (!ownerId || !snapshot || state.ownerId !== ownerId || state.context?.ownerId !== ownerId || state.decision.kind !== 'ready') return null;
+  const decision = state.decision;
+  if (!matchesBoundSnapshot(ownerId, state.context, snapshot, state.checkIntent, decision.contextRevision, decision.expectedBinding, decision.truthRef)) return null;
   return decision;
 }
 

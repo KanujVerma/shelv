@@ -21,13 +21,8 @@ import { Icon } from '@/src/components/ui/Icon';
 import { BuildDiagnostics } from '@/src/components/ui/BuildDiagnostics';
 import { PublicLegalLinks } from '@/src/components/account/PublicLegalLinks';
 import { createPasswordAccount } from '@/src/services/authClient';
-import { isRemoteServiceEnabled } from '@/src/services/DeriveService';
-import { useBootstrapStore } from '@/src/stores/bootstrapStore';
-import { useAuthStore } from '@/src/stores/authStore';
-import { resolveAuthRoute } from '@/src/utils/authRouting';
+import { resolvePostAuthRoute } from '@/src/utils/postAuthRouting';
 import { getCustomerErrorMessage } from '@/src/utils/customerErrors';
-import { publicEnvironment } from '@/src/config/environment';
-import { resolveShellPresentation } from '@/src/utils/shellPresentation';
 
 export default function SignupScreen() {
   const router = useRouter();
@@ -44,6 +39,7 @@ export default function SignupScreen() {
   };
 
   const handleSubmit = async () => {
+    if (loading || !firstName.trim() || !lastName.trim() || !email.trim() || !password) return;
     Keyboard.dismiss();
     setErrorMessage(null);
     setLoading(true);
@@ -60,22 +56,8 @@ export default function SignupScreen() {
       try {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } catch {}
-      if (resolveShellPresentation({ buildFlavor: publicEnvironment.buildFlavor, remoteEnabled: isRemoteServiceEnabled(), supabaseUrl: publicEnvironment.supabaseUrl }) === 'hosted_free_integration') {
-        router.replace('/');
-        return;
-      }
-      const destination = resolveAuthRoute({
-        remoteEnabled: isRemoteServiceEnabled(),
-        authStatus: 'SIGNED_IN',
-        isOnboardingCompleted: false,
-        profileResolution: useBootstrapStore.getState().status,
-        sessionUserId: useAuthStore.getState().sessionUserId,
-        resolvedUserId: useBootstrapStore.getState().resolvedUserId,
-        bootstrapState: useBootstrapStore.getState().bootstrapState,
-      });
-      if (destination.route) {
-        router.replace(destination.route);
-      }
+      const route = resolvePostAuthRoute();
+      if (route) router.replace(route);
     } else {
       setErrorMessage(result.error || getCustomerErrorMessage('auth_signup'));
       try {

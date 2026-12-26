@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { componentHarness, control, press, textContent } from './ux-profile-render.ts';
+import { componentHarness, press, textContent } from './ux-profile-render.ts';
 import { createCheckCaptureBridge } from '../src/presentation/capture/checkCaptureAdapter.ts';
 import type { CatalogProductSummary } from '../src/contracts/ProductCatalog.ts';
 

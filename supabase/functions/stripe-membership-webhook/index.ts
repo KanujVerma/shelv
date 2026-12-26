@@ -43,12 +43,13 @@ Deno.serve(async (req: Request) => {
       httpClient: Stripe.createFetchHttpClient(),
     });
     const rawBody = await req.text();
+    const webhookSecret = trustedServerValue("STRIPE_WEBHOOK_SECRET");
     let event: Stripe.Event;
     try {
       event = await stripe.webhooks.constructEventAsync(
         rawBody,
         signature,
-        trustedServerValue("STRIPE_WEBHOOK_SECRET"),
+        webhookSecret,
         undefined,
         Stripe.createSubtleCryptoProvider(),
       );

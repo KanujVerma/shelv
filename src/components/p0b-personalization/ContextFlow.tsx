@@ -74,7 +74,6 @@ export function ContextFlow({ initialDraft, relevance, contextQuestions = [], co
     const id = createId?.();
     if (!id) return;
     setBundle(addPastOutcome(currentBundle, id, reference, notice));
-    setManualName('');
   };
   return <Screen scrollable><View style={styles.flow}>
     <View style={styles.intro}>

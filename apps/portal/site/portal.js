@@ -98,7 +98,6 @@ async function featureRequestFor(kind,options,source=requests) {
   if(kind==='service')return source.core;
   let featureRequest=source[kind];
   if(preview){
-    options={...options,productLabels:{...previewControl?.productLabels,...options.productLabels}};
     const storeKey=`${kind}:${options.clientId||previewClientId}`,adapterKey=`${storeKey}:${options.mode}`;
     if(kind==='payments'){
       const fixture=await import('./features/payments/fixtures.js');if(!previewStores.has(storeKey))previewStores.set(storeKey,fixture.createPaymentPreviewStore({unitPriceCents:0,onConfirmed:receipt=>{if(receipt.serviceUnlocked)previewControl?.confirmService(options.clientId||previewClientId);}}));

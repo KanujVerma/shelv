@@ -28,8 +28,6 @@ useAuthStore.subscribe((state) => {
 
 // New shelf entries use the same identity-pinned transport as canonical context.
 // They remain saved collection records and never write a canonical routine.
-export { currentCustomerOwner as getProductEntryOwner } from '../personal-decision/customerGateway.ts';
-
 export function createProductEntryController(): ProductEntryController {
   return new ProductEntryController({
     getOwner: currentCustomerOwner,

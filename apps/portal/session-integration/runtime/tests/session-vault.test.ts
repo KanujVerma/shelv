@@ -8,13 +8,13 @@ const ring={active:'first',keys:{first:Buffer.alloc(32,7).toString('base64url')}
 const caps={view:true,edit:true,publish:false,confirmPayments:false};
 function deferred(){let resolve!: (v?:unknown)=>void;const promise=new Promise(r=>resolve=r);return {promise,resolve};}
 function fixture(){
- let now=1_800_000_000_000, record:any=null, rotations=0, revoked=0, enabled=true;
+ let now=1_800_000_000_000, record:any=null, rotations=0, enabled=true;
  const store={read:()=>structuredClone(record),write:(r:any)=>{record=structuredClone(r);}};
  const credentials=(n=0)=>({access_token:`synthetic-access-${n}`,refresh_token:`synthetic-refresh-${n}`,expires_at:now/1000+3600,user:{id:owner},providerSessionId:providerSession});
- const auth={refresh:async()=>{rotations++;return credentials(rotations);},context:async()=>{if(!enabled)throw Object.assign(Error('forbidden'),{status:403});return {ownerId:owner,providerSessionId:providerSession,capabilities:caps};},logout:async()=>{revoked++;}};
+ const auth={refresh:async()=>{rotations++;return credentials(rotations);},context:async()=>{if(!enabled)throw Object.assign(Error('forbidden'),{status:403});return {ownerId:owner,providerSessionId:providerSession,capabilities:caps};},logout:async()=>{}};
  const envelope=new CredentialEnvelope(JSON.stringify(ring),'session:fixture');
  const vault=()=>new SessionVault(store,envelope,auth,{now:()=>now,idleMs:3600000,absoluteMs:28800000});
- return {vault,store,auth,credentials,advance:(ms:number)=>{now+=ms;},record:()=>record,rotations:()=>rotations,revoked:()=>revoked,disable:()=>{enabled=false;}};
+ return {vault,store,auth,credentials,advance:(ms:number)=>{now+=ms;},record:()=>record,disable:()=>{enabled=false;}};
 }
 test('unknown cookies do not initialize sessions',async()=>{const f=fixture();await assert.rejects(f.vault().view(),/session_ended/);assert.equal(f.record(),null);});
 test('two concurrent requests persist one refresh before returning the same owner and generation',async()=>{

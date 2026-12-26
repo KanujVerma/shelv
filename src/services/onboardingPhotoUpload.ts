@@ -106,11 +106,23 @@ async function readWebPhoto(uri: string, options: PhotoReadOptions): Promise<{ b
   }
 }
 
+type PhotoStorageClient = {
+  storage: {
+    from: (bucket: string) => {
+      upload: (
+        path: string,
+        body: Blob | Uint8Array | ArrayBuffer,
+        options: { contentType: string; upsert: boolean },
+      ) => Promise<{ error: unknown }>;
+    };
+  };
+};
+
 /** Upload a local image to a server-issued private Storage path without overwriting it. */
 export async function uploadPhotoToStorage(
   storagePath: string,
   localUri: string,
-  client?: any,
+  client?: PhotoStorageClient,
   options: PhotoReadOptions = {},
 ): Promise<void> {
   const sbClient = client || supabase;

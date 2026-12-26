@@ -123,19 +123,6 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
   },
-  badgeContainer: {
-    alignSelf: 'center',
-    backgroundColor: colors.brandLight,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radii.full,
-  },
-  badgeText: {
-    fontSize: typography.sizes.micro,
-    fontWeight: typography.weights.bold,
-    color: colors.brand,
-    letterSpacing: 0.8,
-  },
   headline: {
     fontFamily: typography.fontFamilies.serif,
     fontSize: typography.sizes.display,

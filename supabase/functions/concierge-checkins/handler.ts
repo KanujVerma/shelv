@@ -1,4 +1,4 @@
-import { readConciergeJson } from '../concierge-operations/body.ts';
+import { readBoundedBytes, readConciergeJson } from '../concierge-operations/body.ts';
 import { exactKeys, readArray, readInteger, readObject, readText, readUuid, requireValue } from '../../../src/contracts/ConciergePortalValidation.ts';
 import { buildCheckinCall } from './commands.ts';
 import { isCheckinInstant, mapCheckinClientView } from './projection.ts';
@@ -27,10 +27,11 @@ function photoDescriptor(input: unknown, ownerId: string, photoId?: string): Pri
     requireValue(p.bucket === 'concierge-checkin-photos' && typeof p.path === 'string' && p.path.length <= 512);
     const parts = p.path.split('/');
     requireValue(parts.length >= 2 && parts[0] === ownerId && parts.every(part => /^[a-zA-Z0-9_.-]+$/.test(part) && part !== '.' && part !== '..'));
-    requireValue(isCheckinPhotoAngle(p.angle) && ['image/jpeg','image/png','image/webp'].includes(String(p.contentType)));
+    requireValue(isCheckinPhotoAngle(p.angle) && typeof p.contentType === 'string' && ['image/jpeg','image/png','image/webp'].includes(p.contentType));
     requireValue(typeof p.sha256 === 'string' && /^[0-9a-f]{64}$/.test(p.sha256) && (p.state === 'pending' || p.state === 'complete'));
+    const contentType = p.contentType as PrivateCheckinPhoto['contentType'];
     return { revision: readInteger(p.revision), photoId: id, ownerId, bucket: p.bucket, path: p.path,
-      angle: p.angle, contentType: p.contentType as PrivateCheckinPhoto['contentType'], sizeBytes: readInteger(p.sizeBytes,1,5*1024*1024),
+      angle: p.angle, contentType, sizeBytes: readInteger(p.sizeBytes,1,5*1024*1024),
       sha256: p.sha256, state: p.state };
   } catch { throw new HttpFailure(503, 'unavailable', true); }
 }
@@ -43,16 +44,12 @@ function receipt(input: unknown, operation: string, expectedReportId?: string) {
   } catch { throw new HttpFailure(503, 'unavailable', true); }
 }
 async function readPhotoBytes(request: Request, maximum = 5*1024*1024): Promise<Uint8Array<ArrayBuffer>> {
-  if (!request.body) throw new HttpFailure(400, 'invalid_input');
-  const reader = request.body.getReader(), chunks: Uint8Array[] = []; let size = 0;
   try {
-    while (true) {
-      const { done, value } = await reader.read(); if (done) break; size += value.length;
-      if (size > maximum) { await reader.cancel(); throw new HttpFailure(413, 'photo_too_large'); } chunks.push(value);
-    }
-  } finally { reader.releaseLock(); }
-  const bytes = new Uint8Array(size); let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; } return bytes;
+    return (await readBoundedBytes(request.body, maximum)) as Uint8Array<ArrayBuffer>;
+  } catch (error) {
+    if (error instanceof Error && error.message === 'too_large') throw new HttpFailure(413, 'photo_too_large');
+    throw new HttpFailure(400, 'invalid_input');
+  }
 }
 async function upload(request: Request, ports: CheckinPorts, token: string, ownerId: string) {
   const requestId = readUuid(request.headers.get('x-request-id')).toLowerCase();

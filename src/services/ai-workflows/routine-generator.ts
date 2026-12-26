@@ -27,7 +27,15 @@ export function generateRoutineProposal(
 
     const lowerName = p.name.toLowerCase();
 
-    if (lowerName.includes('adapalene') || lowerName.includes('retin') || p.category === 'treatment') {
+    if (lowerName.includes('scrub') || lowerName.includes('harsh')) {
+      action = 'PAUSE';
+      actionReason = "Pause for now. You're already getting cellular turnover from your retinoid. Leaving physical scrubs out prevents irritation.";
+      frequency = 0;
+    } else if (lowerName.includes('astringent') || lowerName.includes('denatured alcohol')) {
+      action = 'STOP';
+      actionReason = 'Stop using. High alcohol astringents strip natural lipids and worsen reactive oiliness.';
+      frequency = 0;
+    } else if (lowerName.includes('adapalene') || lowerName.includes('retin') || p.category === 'treatment') {
       action = 'KEEP';
       actionReason = "Keep at 3 nights/week. You've tolerated this schedule without significant irritation.";
       frequency = 3;
@@ -43,14 +51,6 @@ export function generateRoutineProposal(
       action = 'KEEP';
       actionReason = 'Keep. Pairs well with your evening active to maintain hydration without clogging pores.';
       frequency = 7;
-    } else if (lowerName.includes('scrub') || lowerName.includes('harsh')) {
-      action = 'PAUSE';
-      actionReason = "Pause for now. You're already getting cellular turnover from your retinoid. Leaving physical scrubs out prevents irritation.";
-      frequency = 0;
-    } else if (lowerName.includes('astringent') || lowerName.includes('denatured alcohol')) {
-      action = 'STOP';
-      actionReason = 'Stop using. High alcohol astringents strip natural lipids and worsen reactive oiliness.';
-      frequency = 0;
     }
 
     return {

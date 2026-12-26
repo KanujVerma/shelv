@@ -23,8 +23,13 @@ test('K-FREE-1B: one Check component keeps explicit scan and search actions', ()
   assert.match(entry, /onSearchName/);
   assert.match(capture, /requestPermission\(\)/);
   assert.match(check, /handleSearchNamePress/);
-  assert.ok(capture.indexOf('requestPermission()') > capture.indexOf("'Enable camera'"), 'permission request stays in capture action');
-  assert.match(check.slice(check.indexOf('const handleSearchNamePress'), check.indexOf('const openCapture')), /setIsSearching\(true\)/);
+  const enableIdx = capture.indexOf("'Enable camera'");
+  const requestIdx = capture.indexOf('requestPermission()');
+  assert.ok(enableIdx >= 0 && requestIdx > enableIdx, 'permission request stays in capture action');
+  const searchStart = check.indexOf('const handleSearchNamePress');
+  const openStart = check.indexOf('const openCapture');
+  assert.ok(searchStart >= 0 && openStart > searchStart, 'handleSearchNamePress must precede openCapture');
+  assert.match(check.slice(searchStart, openStart), /setIsSearching\(true\)/);
   assert.match(check, /CameraView/);
   assert.match(check, /CatalogProductSearch/);
   assert.match(check, /FORMULA DETAILS/);

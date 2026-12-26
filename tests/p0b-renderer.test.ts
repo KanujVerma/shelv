@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { describePersonalDecision } from '../src/presentation/personal-decision/result.ts';
 import { personalDecisionFixtures } from '../src/fixtures/personal-decision/fixtures.ts';
-const clone = <T>(value: T): T => structuredClone(value);
-const fixture = (id: string) => clone(personalDecisionFixtures.find((entry) => entry.id === id)!);
+const fixture = (id: string) => structuredClone(personalDecisionFixtures.find((entry) => entry.id === id)!);
 
 test('P0-B renderer explains supported role match without changing the action', () => {
   const { packet, binding } = fixture('positive-role-match');

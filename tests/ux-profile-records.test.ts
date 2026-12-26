@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import type { RoutineDraft } from '../src/presentation/p0b-personalization/draft.ts';
+import type { ExperienceEdit } from '../src/presentation/p0b-personalization/experience.ts';
 import { componentHarness, control, press, textContent } from './ux-profile-render.ts';
 const id = '00000000-0000-4000-8000-000000000001';
-const routineSaved: any[] = [];
+const routineSaved: RoutineDraft[] = [];
 const routine = componentHarness('src/components/p0b-personalization/RoutineContext.tsx', 'RoutineContext', {
-  createItemId: () => id, onApply: (draft: any) => { routineSaved.push(draft); }, onSkip() {},
+  createItemId: () => id, onApply: (draft: RoutineDraft) => { routineSaved.push(draft); }, onSkip() {},
 });
 let nodes = routine.render();
 const name = nodes.find(node => node.props.accessibilityLabel === 'Routine product name')!;
@@ -22,12 +24,12 @@ assert.ok(textContent(nodes).includes('Choose a use status for each product.'));
 press(control(nodes, 'In use'));
 nodes = routine.render();
 press(control(nodes, 'Use this routine context'));
-assert.equal(routineSaved.at(-1).items[0].status, 'current');
-assert.equal(routineSaved.at(-1).items[0].timing, 'unknown');
-assert.deepEqual(routineSaved.at(-1).items[0].frequency, { kind: 'unknown' });
-let experienceSaved: any = null;
+assert.equal(routineSaved.at(-1)!.items[0].status, 'current');
+assert.equal(routineSaved.at(-1)!.items[0].timing, 'unknown');
+assert.deepEqual(routineSaved.at(-1)!.items[0].frequency, { kind: 'unknown' });
+let experienceSaved: ExperienceEdit | null = null;
 const experience = componentHarness('src/components/p0b-personalization/ExperienceContext.tsx', 'ExperienceContext', {
-  createRecordId: () => id, onApply: (edit: any) => { experienceSaved = edit; }, onSkip() {},
+  createRecordId: () => id, onApply: (edit: ExperienceEdit) => { experienceSaved = edit; }, onSkip() {},
 });
 nodes = experience.render();
 assert.ok(!nodes.some(node => node.props.accessibilityLabel === 'Experience date or interval start'), 'Dates must be disclosed instead of required during minimum entry');
@@ -37,10 +39,10 @@ nodes = experience.render();
 press(control(nodes, 'I reacted to it'));
 nodes = experience.render();
 press(control(nodes, 'Use this report'));
-assert.equal(experienceSaved.draft.kind, 'reacted');
-assert.deepEqual(experienceSaved.draft.occurred, { start: null, end: null });
-assert.deepEqual(experienceSaved.draft.symptoms, []);
-assert.equal(experienceSaved.draft.useContext, null);
+assert.equal(experienceSaved!.draft.kind, 'reacted');
+assert.deepEqual(experienceSaved!.draft.occurred, { start: null, end: null });
+assert.deepEqual(experienceSaved!.draft.symptoms, []);
+assert.equal(experienceSaved!.draft.useContext, null);
 console.log('UX profile minimum product/experience entry and progressive detail passed');
 const original = {
   id, reference: { kind: 'manual' as const, label: 'Earlier cream', verification: 'unverified' as const }, kind: 'reacted' as const,

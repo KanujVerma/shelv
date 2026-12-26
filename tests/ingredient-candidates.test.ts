@@ -12,7 +12,7 @@ test('exact evidence retains punctuation, order and duplicates while normalizing
 });
 test('sentinel abstains before a formula row fetch', async () => {
   let reads = 0;
-  const admin = { rpc: async () => ({data:Array.from({length:101},(_,i)=>`a1900000-0000-4000-8000-${String(i).padStart(12,'0')}`)}), from: () => {reads++;} };
+  const admin = { rpc: async () => ({data:Array.from({length:101},(_,i)=>`a1900000-0000-4000-8000-${String(i).padStart(12,'0')}`)}), from: () => {reads++; throw new Error('no hydration');} };
   await assert.rejects(lookupIngredientCandidates(admin, OWNER, true, ['Water']), /CATALOG_TOO_LARGE/);
   assert.equal(reads, 0);
 });
@@ -34,10 +34,11 @@ test('invalid RPC results and invalid inputs fail before bounded hydration', asy
     const admin = {rpc:async()=>({data}),from:()=>assert.fail('no hydration')};
     await assert.rejects(lookupIngredientCandidates(admin,OWNER,true,['Water']),/CATALOG_UNAVAILABLE/);
   }
-  const admin = {rpc:async()=>assert.fail('invalid input must not query')};
-  for (const ingredients of [[],['   '], Array(301).fill('Water'), ['x'.repeat(180001)]]) {
+  const admin = {rpc:async()=>assert.fail('invalid input must not query'),from:()=>assert.fail('no hydration')};
+  for (const ingredients of [[],['   '], Array(301).fill('Water'), ['x'.repeat(180001)], 'Water' as any, [123 as any]]) {
     await assert.rejects(lookupIngredientCandidates(admin,OWNER,true,ingredients),/CATALOG_UNAVAILABLE/);
   }
+  await assert.rejects(lookupIngredientCandidates(admin,OWNER,'true' as any,['Water']),/CATALOG_UNAVAILABLE/);
 });
 test('zero and multiple IDs retain unknown/ambiguity without selecting a winner', async () => {
   const second = 'a1900000-0000-4000-8000-000000000002';

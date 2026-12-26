@@ -34,7 +34,7 @@ export function mountPaymentsPanel(element,options){
     uploads.set(intent.uploadKey||intent.quoteId,result.evidenceId);feedback('Screenshot attached privately. Payment receipt is still unverified.');memory.pending=null;render();
    }else{
     validateMethodReceipt(intent.command,result);
-    memory.pending=null;if(intent.command.action==='issue_quote')memory.quoteDraft=null;await load(intent.command.action==='confirm_payment'?'Payment receipt confirmed.':intent.command.action==='submit_claim'?'Marked as sent. Your advisor still needs to confirm receipt in the selected receiving account.':intent.command.action==='issue_quote'?'Final quote issued.':intent.command.action==='confirm_shipping_address'?(mode==='client'?'Shipping address confirmed. New product quotes can use this address.':'Shipping address confirmed. Product quotes require this address version.'):'Claim rejected.');
+    memory.pending=null;if(intent.command.action==='issue_quote')memory.quoteDraft=null;await load(intent.command.action==='confirm_payment'?'Payment receipt confirmed.':intent.command.action==='submit_claim'?'Marked as sent. Your advisor still needs to confirm receipt in the selected receiving account.':intent.command.action==='issue_quote'?'Final quote issued.':intent.command.action==='confirm_shipping_address'?'Shipping address confirmed. New product quotes can use this address.':'Claim rejected.');
    }
   }catch(error){if(disposed||memory.closed)return;feedback(publicError(error));if([400,401,403,409,413,415].includes(error?.status)){memory.pending=null;clearRetry();}else retryControl();}
   finally{if(!disposed)setBusy(false);}
@@ -94,7 +94,7 @@ export function mountPaymentsPanel(element,options){
  }
  async function showEvidence(evidenceId,parent){
   if(readOnly||disposed||memory.closed||busy)return;setBusy(true);feedback('Opening private screenshot…');
-  try{const result=await request({action:'evidence_url',evidenceId,schemaVersion:2},{signal:controller.signal});if(disposed||memory.closed)return;const url=new URL(result.signedUrl);if(result.evidenceId!==evidenceId||url.protocol!=='https:'||result.expiresInSeconds>60||result.expiresInSeconds<1)throw Error('invalid_response');
+  try{const result=await request({action:'evidence_url',evidenceId,schemaVersion:2},{signal:controller.signal});if(disposed||memory.closed)return;const url=new URL(result.signedUrl);if(result.evidenceId!==evidenceId||url.protocol!=='https:'||!Number.isSafeInteger(result.expiresInSeconds)||result.expiresInSeconds>60||result.expiresInSeconds<1)throw Error('invalid_response');
    parent.querySelector('.payment-evidence')?.remove();const holder=node('div','','payment-evidence'),image=node('img');image.alt='Private payment screenshot';image.referrerPolicy='no-referrer';image.src=url.href;
    append(holder,image,node('small','Private payment screenshot.'),button('Hide screenshot',()=>holder.remove()));parent.append(holder);const timer=setTimeout(()=>{holder.remove();timers.delete(timer);},result.expiresInSeconds*1000);timers.add(timer);feedback('');
   }catch(error){if(!disposed)feedback(publicError(error));}finally{if(!disposed)setBusy(false);}

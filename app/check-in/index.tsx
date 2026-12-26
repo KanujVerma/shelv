@@ -45,7 +45,10 @@ export default function CheckInModal() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const getGoalQuestion = () => {
+  const getGoalQuestion = (): {
+    title: string;
+    options: Array<{ value: SkinState; label: string; desc: string }>;
+  } => {
     if (primaryGoal === 'breakouts') {
       return {
         title: 'How were your breakouts this week?',
@@ -104,7 +107,7 @@ export default function CheckInModal() {
       });
 
       setSubmitted(true);
-    } catch (err: any) {
+    } catch (err) {
       console.warn('Check-in submission failed:', err);
       setSubmitError(getCustomerErrorMessage('checkin'));
     } finally {
@@ -175,7 +178,7 @@ export default function CheckInModal() {
                 key={item.value}
                 onPress={() => {
                   Haptics.selectionAsync();
-                  setSkinState(item.value as SkinState);
+                  setSkinState(item.value);
                 }}
                 style={[styles.optionCard, isSelected && styles.optionCardSelected]}
                 activeOpacity={0.7}
@@ -197,71 +200,59 @@ export default function CheckInModal() {
           })}
         </View>
 
-        <Text style={[styles.questionLabel, { marginTop: spacing.xl }]}>
-          Were you able to follow your plan most days?
-        </Text>
-        <View style={styles.optionsRow}>
-          {(
-            [
-              { value: 'yes', label: 'Yes' },
-              { value: 'mostly', label: 'Mostly' },
-              { value: 'not_really', label: 'Not really' },
-            ] as const
-          ).map((item) => {
-            const isSelected = adherence === item.value;
-            return (
-              <TouchableOpacity
-                key={item.value}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setAdherence(item.value);
-                }}
-                style={[styles.chipButton, isSelected && styles.chipButtonSelected]}
-                activeOpacity={0.7}
-                accessible={true}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: isSelected }}
-              >
-                <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <Text style={[styles.questionLabel, { marginTop: spacing.xl }]}>
-          Any irritation or stinging?
-        </Text>
-        <View style={styles.optionsRow}>
-          {(
-            [
-              { value: 'none', label: 'None' },
-              { value: 'little', label: 'A little' },
-              { value: 'lot', label: 'A lot' },
-            ] as const
-          ).map((item) => {
-            const isSelected = irritation === item.value;
-            return (
-              <TouchableOpacity
-                key={item.value}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setIrritation(item.value);
-                }}
-                style={[styles.chipButton, isSelected && styles.chipButtonSelected]}
-                activeOpacity={0.7}
-                accessible={true}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: isSelected }}
-              >
-                <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        {(
+          [
+            {
+              label: 'Were you able to follow your plan most days?',
+              value: adherence,
+              onSelect: setAdherence,
+              options: [
+                { value: 'yes' as const, label: 'Yes' },
+                { value: 'mostly' as const, label: 'Mostly' },
+                { value: 'not_really' as const, label: 'Not really' },
+              ],
+            },
+            {
+              label: 'Any irritation or stinging?',
+              value: irritation,
+              onSelect: setIrritation,
+              options: [
+                { value: 'none' as const, label: 'None' },
+                { value: 'little' as const, label: 'A little' },
+                { value: 'lot' as const, label: 'A lot' },
+              ],
+            },
+          ] as const
+        ).map((group) => (
+          <React.Fragment key={group.label}>
+            <Text style={[styles.questionLabel, { marginTop: spacing.xl }]}>
+              {group.label}
+            </Text>
+            <View style={styles.optionsRow}>
+              {group.options.map((item) => {
+                const isSelected = group.value === item.value;
+                return (
+                  <TouchableOpacity
+                    key={item.value}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      (group.onSelect as (next: typeof item.value) => void)(item.value);
+                    }}
+                    style={[styles.chipButton, isSelected && styles.chipButtonSelected]}
+                    activeOpacity={0.7}
+                    accessible={true}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isSelected }}
+                  >
+                    <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
+                      {item.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </React.Fragment>
+        ))}
 
         <View style={styles.contextSection}>
           <Text style={styles.questionLabel}>

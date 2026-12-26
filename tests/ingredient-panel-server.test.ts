@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ingredientEdgeFixture, owner, otherOwner, scan, rootId, parentId, photoPath, requestId } from './helpers/ingredient-panel-edge.ts';
 import { createFreeEvidenceProcessor } from '../src/presentation/capture/freeEvidenceProcessor.ts';
-import { createIngredientContinuationProcessor } from '../src/presentation/capture/ingredientContinuationProcessor.ts';
 import { createCheckCaptureBridge } from '../src/presentation/capture/checkCaptureAdapter.ts';
 import { createIngredientPanelSession } from '../src/presentation/capture/ingredientPanelSession.ts';
 import { resolveCatalogIdentity, continueCatalogIngredients } from '../src/services/productCatalog.ts';

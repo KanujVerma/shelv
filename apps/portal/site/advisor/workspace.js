@@ -17,10 +17,10 @@ const tabs=['overview','draft','payments','checkins','history'];
 const copy={overview:'Consultation',draft:'Plan draft',payments:UI_COPY.navigation.payments,checkins:UI_COPY.navigation.checkins,history:UI_COPY.navigation.history,service:'Service and reviews'};
 const copyError=error=>error.status===409?'This record changed while you were working. Your edits are still here. Copy anything you need, then load the latest version.':error.message || 'We could not load this workspace. Try again.';
 
-export function mountAdvisorWorkspace(root,{request,mountFeature,onSignOut,requestAdmission=null,requestWalkthroughs=null,serviceEnabled=false,preview=false,scenario='ready',initialDirectory=null}) {
+export function mountAdvisorWorkspace(root,{request,mountFeature,onSignOut,requestAdmission=null,requestWalkthroughs=null,serviceEnabled=false,preview=false,initialDirectory=null}) {
   const availableTabs=serviceEnabled?[...tabs,'service']:tabs;
   let libraryCleanup=null;
-  let directory=null,selected=null,session=null,activeTab='overview',filter='',query='',disposed=false,featureCleanup=null,sequence=0,readController=null,intakeIntent=null,intakeUncertain=false,privateBusy=false,meetingDraft=null,draftEditor=null,intakeEditor=null;
+  let directory=null,selected=null,session=null,activeTab='overview',filter='',query='',disposed=false,featureCleanup=null,sequence=0,readController=null,intakeIntent=null,privateBusy=false,meetingDraft=null,draftEditor=null,intakeEditor=null;
   let canAddClient=false;
   let checkinDraft=null,paymentDraft=null,serviceDraft=null;
   const taskMemory=()=>({pending:null,quoteDraft:null,forms:new Map(),closed:false,hasUnsent(){return this.pending!==null||this.quoteDraft!==null||this.forms.size>0;},dispose(){this.closed=true;this.pending=null;this.quoteDraft=null;this.forms.clear();}});
@@ -65,7 +65,7 @@ export function mountAdvisorWorkspace(root,{request,mountFeature,onSignOut,reque
   function beforeLeave() {return !hasPending() || confirm('Leave these edits? Unsaved changes and pending retry information will be lost.');}
   function backToClients({restore=false}={}) {
     if(isBusy()||!beforeLeave())return false;
-    ++sequence;readController?.abort();cleanupFeature();clearTaskDrafts();selected=null;session=null;intakeIntent=null;meetingDraft=null;intakeUncertain=false;if(!restore)recordNavigation();void loadDirectory();return true;
+    ++sequence;readController?.abort();cleanupFeature();clearTaskDrafts();selected=null;session=null;intakeIntent=null;meetingDraft=null;if(!restore)recordNavigation();void loadDirectory();return true;
   }
   function recordNavigation(replace=false){navigation.record({clientId:selected?.clientId||null,task:selected?activeTab:'overview'},{replace});}
   function selectTask(next,{restore=false}={}){
@@ -115,7 +115,7 @@ export function mountAdvisorWorkspace(root,{request,mountFeature,onSignOut,reque
     if(selected?.clientId!==clientId){clearTaskDrafts();checkinDraft=createCheckinDraftState();paymentDraft=taskMemory();serviceDraft=taskMemory();}
     selected=summary;activeTab=availableTabs.includes(tab)?tab:'overview';
     frame(`<button id="back-clients" class="text-button">← All clients</button><div class="advisor-loading" role="status">Loading ${esc(summary.displayName)}’s workspace…</div>`);$('#back-clients').onclick=backToClients;
-    try {const view=await request({action:'advisor_read_v2',clientId},{signal:readController.signal});if(disposed||current!==sequence)return;session=new DraftSession(clientId,view);intakeIntent=null;intakeUncertain=false;recordNavigation(replace);renderClient();}
+    try {const view=await request({action:'advisor_read_v2',clientId},{signal:readController.signal});if(disposed||current!==sequence)return;session=new DraftSession(clientId,view);intakeIntent=null;recordNavigation(replace);renderClient();}
     catch(error){if(error.name==='AbortError'||disposed||current!==sequence)return;frame(`<button id="back-clients" class="text-button">← All clients</button><div class="advisor-empty" role="alert"><h2>Unable to load this client</h2><p>${esc(copyError(error))}</p><button class="solid" id="retry-client">Try again</button></div>`);$('#back-clients').onclick=backToClients;$('#retry-client').onclick=()=>openClient(clientId);}
   }
   async function reloadSelected() {
@@ -141,8 +141,7 @@ export function mountAdvisorWorkspace(root,{request,mountFeature,onSignOut,reque
     const privateLocked=privateBusy||Boolean(intakeIntent);
     draftEditor?.setDisabled(!canEdit()||locked);intakeEditor?.setDisabled(!canEdit()||privateLocked);
     root.querySelectorAll('#intake-goal,#intake-notes,#meeting-text').forEach(input=>{input.disabled=false;input.readOnly=!canEdit()||privateLocked;});
-    root.querySelectorAll('#intake-form>select,#intake-form>button[type=button]').forEach(input=>input.disabled=!canEdit()||privateLocked);
-    const saveIntakeButton=$('#save-intake');if(saveIntakeButton)saveIntakeButton.disabled=!canEdit()||privateBusy||Boolean(intakeIntent&&!['save_intake','save_intake_v2'].includes(intakeIntent.action));
+    const saveIntakeButton=$('#save-intake');if(saveIntakeButton)saveIntakeButton.disabled=!canEdit()||privateBusy||Boolean(intakeIntent&&intakeIntent.action!=='save_intake_v2');
     const saveMeetingButton=$('#save-meeting');if(saveMeetingButton)saveMeetingButton.disabled=!canEdit()||privateBusy||Boolean(intakeIntent&&intakeIntent.action!=='save_meeting_note');
     const openDraft=$('#open-draft');if(openDraft)openDraft.disabled=isBusy();
     root.querySelectorAll('#draft-private-note,#paste-draft,#use-current-routine').forEach(input=>{if(input.tagName==='TEXTAREA'||input.tagName==='INPUT'){input.disabled=false;input.readOnly=!canEdit()||locked;}else input.disabled=!canEdit()||locked;});
@@ -198,8 +197,8 @@ export function mountAdvisorWorkspace(root,{request,mountFeature,onSignOut,reque
       intakeIntent={action:'save_intake_v2',clientId:selected.clientId,requestId:crypto.randomUUID(),expectedRevision:session.revision,goal,note,baseline,presentation};
     }
     privateBusy=true;updateControls();const button=$('#save-intake');button.disabled=true;$('#intake-status').textContent='Saving notes…';root.querySelectorAll('#intake-form textarea').forEach(input=>input.readOnly=true);
-    try {const result=await request(structuredClone(intakeIntent));if(disposed)return;if(!Number.isSafeInteger(result?.revision)||result.operation!==intakeIntent.action||result.revision<=session.revision)throw Object.assign(new Error('Could not verify the saved notes.'),{status:503});intakeIntent=null;intakeUncertain=false;const id=selected.clientId;await openClient(id);if(!disposed)status('Consultation notes saved.');}
-    catch(error){if(disposed)return;intakeUncertain=!error.status||error.status>=500||error.status===408||error.status===429;if(!intakeUncertain)intakeIntent=null;$('#intake-status').textContent=copyError(error);button.disabled=false;button.textContent=intakeUncertain?'Retry same save':'Save notes';root.querySelectorAll('#intake-form textarea').forEach(input=>input.disabled=intakeUncertain);if(error.status===409)status(copyError(error),'error','<button class="quiet" id="reload-record">Load latest version</button>');}finally{privateBusy=false;if(!disposed)updateControls();}
+    try {const result=await request(structuredClone(intakeIntent));if(disposed)return;if(!Number.isSafeInteger(result?.revision)||result.operation!==intakeIntent.action||result.revision<=session.revision)throw Object.assign(new Error('Could not verify the saved notes.'),{status:503});intakeIntent=null;const id=selected.clientId;await openClient(id);if(!disposed)status('Consultation notes saved.');}
+    catch(error){if(disposed)return;const uncertain=!error.status||error.status>=500||error.status===408||error.status===429;if(!uncertain)intakeIntent=null;$('#intake-status').textContent=copyError(error);button.disabled=false;button.textContent=uncertain?'Retry same save':'Save notes';if(error.status===409)status(copyError(error),'error','<button class="quiet" id="reload-record">Load latest version</button>');}finally{privateBusy=false;if(!disposed)updateControls();}
   }
   async function saveMeeting() {
     if(!canEdit()||isBusy())return;
@@ -209,10 +208,7 @@ export function mountAdvisorWorkspace(root,{request,mountFeature,onSignOut,reque
     if(!intakeIntent)intakeIntent={action:'save_meeting_note',clientId:selected.clientId,requestId:crypto.randomUUID(),expectedRevision:session.revision,kind:'notes',text};
     privateBusy=true;updateControls();const button=$('#save-meeting');button.disabled=true;$('#meeting-text').readOnly=true;$('#meeting-status').textContent='Saving private note…';
     try {const result=await request(structuredClone(intakeIntent));if(disposed)return;if(!Number.isSafeInteger(result?.revision)||result.operation!=='save_meeting_note'||result.revision<=session.revision)throw Object.assign(new Error('Could not verify the saved note.'),{status:503});intakeIntent=null;meetingDraft=null;await openClient(selected.clientId);if(!disposed)status('Meeting note saved.');}
-    catch(error){if(disposed)return;const uncertain=!error.status||error.status>=500||error.status===408||error.status===429;if(!uncertain)intakeIntent=null;button.disabled=false;button.textContent=uncertain?'Retry same note':'Save meeting note';$('#meeting-text').disabled=uncertain;$('#meeting-status').textContent=copyError(error);if(error.status===409)status(copyError(error),'error','<button class="quiet" id="reload-record">Load latest version</button>');}finally{privateBusy=false;if(!disposed)updateControls();}
-  }
-  function productOptions(value) {
-    return `${value&&!catalog[value]?`<option value="${esc(value)}">${esc(value)} · details unavailable</option>`:''}<option value="">Choose product</option>${Object.entries(catalog).map(([id,p])=>`<option value="${id}" ${id===value?'selected':''}>${esc(p.name)}</option>`).join('')}`;
+    catch(error){if(disposed)return;const uncertain=!error.status||error.status>=500||error.status===408||error.status===429;if(!uncertain)intakeIntent=null;button.disabled=false;button.textContent=uncertain?'Retry same note':'Save meeting note';$('#meeting-status').textContent=copyError(error);if(error.status===409)status(copyError(error),'error','<button class="quiet" id="reload-record">Load latest version</button>');}finally{privateBusy=false;if(!disposed)updateControls();}
   }
   function renderDraft() {
     draftEditor?.destroy();draftEditor=null;
@@ -231,7 +227,7 @@ export function mountAdvisorWorkspace(root,{request,mountFeature,onSignOut,reque
   }
   async function mutate(action) {
     if(!canEdit()||isBusy())return;
-    if(action==='save') {readDraft();const errors=validateDraft(session.draft);if(session.draft.presentation&&session.view.intake?.presentation)errors.push(...validatePresentation(session.draft.presentation,{baseline:session.draft.presentation.routineBasis?.products||session.view.intake.presentation.baselineRoutine.filter(step=>step.kind==='product').map(step=>({slot:step.slot,productId:step.productId})),recommendations:session.draft.recommendations}));if(errors.length){$('#draft-errors').innerHTML=`<div class="advisor-notice error"><p>${errors.map(esc).join('<br>')}</p></div>`;$('#draft-errors').scrollIntoView({block:'nearest'});return;}}
+    if(action==='save') {readDraft();const baseline=session.draft.presentation&&session.view.intake?.presentation?session.draft.presentation.routineBasis?.products||session.view.intake.presentation.baselineRoutine.filter(step=>step.kind==='product').map(step=>({slot:step.slot,productId:step.productId})):undefined;const errors=validateDraft(session.draft,baseline?{baseline}:{});if(errors.length){$('#draft-errors').innerHTML=`<div class="advisor-notice error"><p>${errors.map(esc).join('<br>')}</p></div>`;$('#draft-errors').scrollIntoView({block:'nearest'});return;}}
     const promise=action==='save'?session.save(request):action==='retry'?session.retry(request):session.publish(request);updateControls();
     try {const receipt=await promise;if(disposed)return;if(['publish','publish_v2'].includes(receipt.operation)){try{const latest=await request({action:'advisor_read_v2',clientId:selected.clientId});if(disposed)return;session.reload(latest);session.status='published';activeTab='history';recordNavigation(true);}catch{if(disposed)return;renderClient();status(`Plan version ${receipt.publishedVersion} was published. Load the latest version to refresh its details.`,'neutral','<button id="reload-record" class="quiet">Load latest version</button>');return;}}renderClient();}catch(error){if(disposed)return;status(copyError(error),'error');renderWriteStatus();updateControls();}
   }

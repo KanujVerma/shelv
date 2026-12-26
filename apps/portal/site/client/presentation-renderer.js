@@ -26,9 +26,9 @@ function sourceLinks(sources, className = 'product-sources', tag = 'div', exclud
 }
 
 
-function productImage(product, className = '') {
+function productImage(product) {
   const image = safeContentUrl(product?.imageUrl, {image: true});
-  return image ? `<img${className ? ` class="${className}"` : ''} src="${esc(image)}" alt="${esc(product?.name)}" referrerpolicy="no-referrer">` : `<span class="product-image-placeholder" role="img" aria-label="Product image unavailable">Image unavailable</span>`;
+  return image ? `<img src="${esc(image)}" alt="${esc(product?.name)}" referrerpolicy="no-referrer">` : `<span class="product-image-placeholder" role="img" aria-label="Product image unavailable">Image unavailable</span>`;
 }
 
 /** Adapt authored public metadata into the approved product component. */
@@ -90,8 +90,9 @@ function usageMarkup(usage, heading = 'When to use it', guides = []) {
 }
 
 function directionsMarkup(usage, guides, {heading = 'How to use it', product = null} = {}) {
-  const excludedSources=new Set([safeContentUrl(product?.productUrl)].filter(Boolean)),separateGuide=list(guides).some(guide=>guide.title&&guide.title!==heading&&!/^how to use it$/i.test(guide.title));
-  return `<section class="client-product-guidance"><h3>${esc(heading)}</h3>${usageMarkup(usage, separateGuide?'When to use it':null, guides)}${list(guides).map(guide=>{const html=guideMarkup({...guide,title:/^how to use it$/i.test(guide.title)?'Application steps':guide.title},4,{excludedSources,omitTitle:guide.title===heading});for(const source of list(guide.sources))excludedSources.add(safeContentUrl(source.url));return html;}).join('')}</section>`;
+  const cleanGuides=list(guides).filter(Boolean);
+  const excludedSources=new Set([safeContentUrl(product?.productUrl)].filter(Boolean)),separateGuide=cleanGuides.some(guide=>guide.title&&guide.title!==heading&&!/^how to use it$/i.test(guide.title));
+  return `<section class="client-product-guidance"><h3>${esc(heading)}</h3>${usageMarkup(usage, separateGuide?'When to use it':null, cleanGuides)}${cleanGuides.map(guide=>{const html=guideMarkup({...guide,title:/^how to use it$/i.test(guide.title)?'Application steps':guide.title},4,{excludedSources,omitTitle:guide.title===heading});for(const source of list(guide.sources))excludedSources.add(safeContentUrl(source.url));return html;}).join('')}</section>`;
 }
 
 function heroMarkup(card) {
@@ -114,16 +115,22 @@ function cardMarkup(card, done, readOnly = false) {
 export function presentationFeedMarkup(presentation, {reviewed = new Set(), expanded = new Set(list(presentation?.categoryCards).map(card => card.slot)), readOnly = false} = {}) {
   const cards = list(presentation?.categoryCards);
   if (!cards.length) return '';
-  if(cards.some(card=>card.group)){
-    const groups=[...new Set(cards.map(card=>card.group||card.slot))];
-    const content=card=>{const done=!readOnly&&!bound(card)&&reviewed.has(card.slot),open=expanded.has(card.slot);return `${done?`<div class="reviewed-summary"><div class="reviewed-copy"><span class="review-check">${lineIcon('check')}</span><div><strong>${plain(card.currentProduct?.name||card.title)}</strong><small>Reviewed</small></div></div><div class="reviewed-actions"><button data-expand="${esc(card.slot)}" class="text-button">${open?'Hide':'View'}</button><button data-undo-review="${esc(card.slot)}" class="text-button">Undo</button></div></div>`:''}<div${done&&!open?' hidden':''}>${cardMarkup(card,done,readOnly)}</div>`;};
-    return `<div class="category-tabs" role="group" aria-label="Recommendation category">${groups.map((group,i)=>`<button data-category="${esc(group)}" aria-pressed="${i===0}">${plain(title(group))}</button>`).join('')}</div><div class="feed-tools"><span id="feed-status" role="status">${cards.length} recommendations</span></div>${groups.map(group=>`<div id="${esc(group)}-panel" class="feed-item" tabindex="-1">${cards.filter(card=>(card.group||card.slot)===group).map(card=>`<div class="feed-item">${content(card)}</div>`).join('')}</div>`).join('')}`;
-  }
-
-  return `<div class="category-tabs" role="group" aria-label="Recommendation category">${cards.map((card, i) => `<button data-category="${esc(card.slot)}" aria-pressed="${i === 0}"${!bound(card) && reviewed.has(card.slot) ? ' class="reviewed"' : ''}>${plain(title(card.slot))}</button>`).join('')}</div><div class="feed-tools"><span id="feed-status" role="status">${cards.length} ${cards.length === 1 ? 'recommendation' : 'recommendations'}</span></div>${cards.map(card => {
+  const hasGroups = cards.some(card => card.group);
+  const keys = hasGroups ? [...new Set(cards.map(card => card.group || card.slot))] : cards.map(card => card.slot);
+  const renderCard = card => {
     const done = !readOnly && !bound(card) && reviewed.has(card.slot), open = expanded.has(card.slot);
-    return `<div id="${esc(card.slot)}-panel" class="feed-item" tabindex="-1">${done ? `<div class="reviewed-summary"><div class="reviewed-copy"><span class="review-check">${lineIcon('check')}</span><div><strong>${plain(card.currentProduct?.name || card.title)}</strong><small>Reviewed</small></div></div><div class="reviewed-actions"><button data-expand="${esc(card.slot)}" class="text-button">${open ? 'Hide' : 'View'}</button><button data-undo-review="${esc(card.slot)}" class="text-button">Undo</button></div></div>` : ''}<div${done && !open ? ' hidden' : ''}>${cardMarkup(card, done, readOnly)}</div></div>`;
-  }).join('')}`;
+    return `${done ? `<div class="reviewed-summary"><div class="reviewed-copy"><span class="review-check">${lineIcon('check')}</span><div><strong>${plain(card.currentProduct?.name || card.title)}</strong><small>Reviewed</small></div></div><div class="reviewed-actions"><button data-expand="${esc(card.slot)}" class="text-button">${open ? 'Hide' : 'View'}</button><button data-undo-review="${esc(card.slot)}" class="text-button">Undo</button></div></div>` : ''}<div${done && !open ? ' hidden' : ''}>${cardMarkup(card, done, readOnly)}</div>`;
+  };
+  const tabs = hasGroups
+    ? keys.map((group, i) => `<button data-category="${esc(group)}" aria-pressed="${i === 0}">${plain(title(group))}</button>`).join('')
+    : cards.map((card, i) => `<button data-category="${esc(card.slot)}" aria-pressed="${i === 0}"${!bound(card) && reviewed.has(card.slot) ? ' class="reviewed"' : ''}>${plain(title(card.slot))}</button>`).join('');
+  const status = hasGroups
+    ? `${cards.length} recommendations`
+    : `${cards.length} ${cards.length === 1 ? 'recommendation' : 'recommendations'}`;
+  const panels = hasGroups
+    ? keys.map(group => `<div id="${esc(group)}-panel" class="feed-item" tabindex="-1">${cards.filter(card => (card.group || card.slot) === group).map(card => `<div class="feed-item">${renderCard(card)}</div>`).join('')}</div>`).join('')
+    : cards.map(card => `<div id="${esc(card.slot)}-panel" class="feed-item" tabindex="-1">${renderCard(card)}</div>`).join('');
+  return `<div class="category-tabs" role="group" aria-label="Recommendation category">${tabs}</div><div class="feed-tools"><span id="feed-status" role="status">${status}</span></div>${panels}`;
 }
 
 export function presentationCardDetail(card, {product = null} = {}) {
@@ -149,7 +156,7 @@ export function presentationRoutineMarkup(view) {
   }).join('')}</div>${stopMarkup}${legacyRoutineMarkup({...view,routine:list(view?.routine).filter(item=>!stops.some(row=>item.slot===row.card.slot&&item.productId===row.product.id))})}`;
 }
 
-export function presentationProposalsMarkup(view, {readOnly = false} = {}) {
+export function presentationProposalsMarkup(view) {
   const {proposed} = routineDisplayState(view);
   const actionable=proposed.filter(row=>!['optional_alternative','finish_then_replace'].includes(row.card.kind)||view.plan?.itemStates?.some(item=>item.recommendationId===row.card.recommendationId&&item.received&&!item.startedOn));
   if(!actionable.length)return '';

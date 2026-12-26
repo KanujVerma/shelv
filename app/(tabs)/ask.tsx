@@ -18,7 +18,6 @@ import { useShopAudience } from '@/src/commerce/useShopAudience';
 import { getCustomerErrorMessage } from '@/src/utils/customerErrors';
 import {
   resolveAskDisplayBanner,
-  resolveAskServiceContext,
   type AskRouteParams,
 } from '@/src/utils/scanContext';
 import { askQuestion } from '@/src/services/deriveClient';
@@ -40,6 +39,7 @@ export default function AskScreen() {
   const [isRouteBannerDismissed, setIsRouteBannerDismissed] = useState(false);
   const activeScannedProduct = useScanContextStore((s) => s.activeScannedProduct);
   const handledInitialQueryRef = useRef<string | null>(null);
+  const chatEpochRef = useRef(0);
 
   const starterPrompts = React.useMemo(() => {
     const activeTreatment = routine?.pmSteps.find((s) => s.category === 'treatment');
@@ -76,10 +76,9 @@ export default function AskScreen() {
     imageUri?: string,
     scanContextOverride?: ProductScanResult
   ) => {
-    const activeProduct = resolveAskServiceContext(
-      useScanContextStore.getState().activeScannedProduct,
-      scanContextOverride
-    );
+    const activeProduct = scanContextOverride !== undefined
+      ? scanContextOverride
+      : useScanContextStore.getState().activeScannedProduct || undefined;
 
     const userMsg: ChatMessage = {
       id: `usr_${Date.now()}`,
@@ -99,11 +98,13 @@ export default function AskScreen() {
       queryLengthBucket: text.length < 25 ? 'short' : text.length < 80 ? 'medium' : 'long',
     });
 
+    const requestEpoch = chatEpochRef.current;
     try {
       const response = await askQuestion(userMsg.text, {
         scannedProduct: activeProduct,
         photoAttachmentUri: userMsg.attachmentUri,
       });
+      if (requestEpoch !== chatEpochRef.current) return;
 
       const isEmergency = response.safety?.isMedicalEmergency || response.safety?.severity === 'emergency';
 
@@ -127,7 +128,8 @@ export default function AskScreen() {
             : Haptics.NotificationFeedbackType.Success
         );
       } catch {}
-    } catch (e: any) {
+    } catch (e) {
+      if (requestEpoch !== chatEpochRef.current) return;
       console.warn('Failed to get advisor response:', e);
       const errorMsg: ChatMessage = {
         id: `err_${Date.now()}`,
@@ -138,7 +140,7 @@ export default function AskScreen() {
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
-      setLoading(false);
+      if (requestEpoch === chatEpochRef.current) setLoading(false);
     }
   };
 
@@ -169,6 +171,8 @@ export default function AskScreen() {
               <TouchableOpacity
                 onPress={() => {
                   Haptics.selectionAsync();
+                  chatEpochRef.current += 1;
+                  setLoading(false);
                   setMessages([]);
                   useScanContextStore.getState().clearScanContext();
                   setIsRouteBannerDismissed(true);

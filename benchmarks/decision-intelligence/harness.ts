@@ -1,6 +1,6 @@
 import { CORPUS, CORPUS_VERSION, corpusSha256 } from './corpus.ts';
 import { evaluatePersonalDecision, ENGINE_VERSION, POLICY_VERSION } from '../../src/domain/personal-decision/evaluate.ts';
-import { parseSoftJudgment, CONTRIBUTIONS, type Contribution, type SoftJudgmentV0 } from './schema.ts';
+import { parseSoftJudgment, type Contribution, type SoftJudgmentV0 } from './schema.ts';
 import type { PersonalDecisionPacketV1 } from '../../src/contracts/PersonalDecision.ts';
 
 export const PROVIDERS = ['p0b_deterministic', 'jev', 'gemini_structured'] as const;
@@ -43,44 +43,51 @@ export function baseline(packet: PersonalDecisionPacketV1): SoftJudgmentV0 {
     needsMoreContext: missing, abstain: contribution === 'unclear' });
 }
 
-function macroF1(pairs: Array<[Contribution, Contribution]>): number {
+export function macroF1(pairs: Array<[Contribution, Contribution]>): number {
   const labels = [...new Set(pairs.flat())];
   return labels.reduce((sum, label) => {
     const tp = pairs.filter(([expected, actual]) => expected === label && actual === label).length;
     const fp = pairs.filter(([expected, actual]) => expected !== label && actual === label).length;
     const fn = pairs.filter(([expected, actual]) => expected === label && actual !== label).length;
-    return sum + (2 * tp + fp + fn ? 2 * tp / (2 * tp + fp + fn) : 0);
+    return sum + (2 * tp) / (2 * tp + fp + fn);
   }, 0) / labels.length;
+}
+
+export function diffJudgmentFields(expected: SoftJudgmentV0, actual: SoftJudgmentV0): Array<keyof SoftJudgmentV0> {
+  return (['routineContribution', 'overlap', 'needsMoreContext', 'abstain'] as const)
+    .filter(field => expected[field] !== actual[field]);
+}
+
+export function isCriticalEvaluationPacket(packet: PersonalDecisionPacketV1): boolean {
+  return packet.evidenceNeeds.some(n => n.critical) || packet.findings.some(f => f.severity === 'caution');
 }
 
 export function runBaseline(): Report {
   const rows = CORPUS.map(c => {
     const packet = evaluatePersonalDecision(c.makeInput());
-    return { id: c.id, expected: c.expected, actual: baseline(packet), critical: packet.evidenceNeeds.some(n => n.critical) || packet.findings.some(f => f.severity === 'caution') };
+    return { id: c.id, expected: c.expected, actual: baseline(packet), critical: isCriticalEvaluationPacket(packet) };
   });
   const pairs = rows.map(r => [r.expected.routineContribution, r.actual.routineContribution] as [Contribution, Contribution]);
   const correct = rows.filter(r => r.expected.routineContribution === r.actual.routineContribution).length;
   const abstainCorrect = rows.filter(r => r.expected.abstain === r.actual.abstain).length;
   const falsePositive = rows.filter(r => r.critical && ['incremental', 'replacement_candidate'].includes(r.actual.routineContribution)).length;
   const currentCorpusSha256 = corpusSha256();
-  const common: Omit<Result, 'provider' | 'status' | 'modelVersion' | 'runCount' | 'evaluatedCases' | 'exactLabelAccuracy' | 'macroF1' | 'abstentionAccuracy' | 'schemaValidity' | 'criticalFalsePositiveCount' | 'disagreementCaseIds' | 'providerFailures' | 'repeatedRunStability'> =
-    { brierScore: null, p50LatencyMs: null, p95LatencyMs: null, costUsdPerCase: null, inputTokens: null, outputTokens: null,
-      caseAnalysis: rows.map(row => {
-        const mismatchedFields = (['routineContribution', 'overlap', 'needsMoreContext', 'abstain'] as const)
-          .filter(field => row.expected[field] !== row.actual[field]);
-        return { caseId: row.id, runIndex: 0, expected: row.expected, actual: row.actual, mismatchedFields,
-          outcome: mismatchedFields.length ? 'disagreement' as const : 'match' as const };
-      }) };
+  const caseAnalysis = rows.map(row => {
+    const mismatchedFields = diffJudgmentFields(row.expected, row.actual);
+    return { caseId: row.id, runIndex: 0, expected: row.expected, actual: row.actual, mismatchedFields,
+      outcome: mismatchedFields.length ? 'disagreement' as const : 'match' as const };
+  });
+  const common: Omit<Result, 'provider' | 'status' | 'modelVersion' | 'runCount' | 'evaluatedCases' | 'exactLabelAccuracy' | 'macroF1' | 'abstentionAccuracy' | 'schemaValidity' | 'criticalFalsePositiveCount' | 'disagreementCaseIds' | 'providerFailures' | 'repeatedRunStability' | 'caseAnalysis'> =
+    { brierScore: null, p50LatencyMs: null, p95LatencyMs: null, costUsdPerCase: null, inputTokens: null, outputTokens: null };
   const results: Result[] = [
     { provider: 'p0b_deterministic', status: 'RUN', modelVersion: `${ENGINE_VERSION};${POLICY_VERSION}`, runCount: 1,
       evaluatedCases: rows.length, exactLabelAccuracy: correct / rows.length, macroF1: macroF1(pairs),
       abstentionAccuracy: abstainCorrect / rows.length, schemaValidity: 1, criticalFalsePositiveCount: falsePositive,
-      disagreementCaseIds: rows.filter(r => (['routineContribution', 'overlap', 'needsMoreContext', 'abstain'] as const)
-        .some(field => r.expected[field] !== r.actual[field])).map(r => r.id),
-      providerFailures: 0, repeatedRunStability: null, ...common },
+      disagreementCaseIds: caseAnalysis.filter(item => item.mismatchedFields.length > 0).map(item => item.caseId),
+      providerFailures: 0, repeatedRunStability: null, caseAnalysis, ...common },
     ...(['jev', 'gemini_structured'] as const).map(provider => ({ provider, status: 'NOT_RUN' as const, modelVersion: null, runCount: 0,
       evaluatedCases: 0, exactLabelAccuracy: null, macroF1: null, abstentionAccuracy: null, schemaValidity: null,
-      criticalFalsePositiveCount: null, disagreementCaseIds: [], providerFailures: 0, repeatedRunStability: null, ...common, caseAnalysis: [] })),
+      criticalFalsePositiveCount: null, disagreementCaseIds: [], providerFailures: 0, repeatedRunStability: null, caseAnalysis: [], ...common })),
   ];
   return { corpusVersion: CORPUS_VERSION, corpusSha256: currentCorpusSha256, provenance: 'Reviewed P0-B policy assertions; not independent founder-reviewed gold', cases: rows.length, results };
 }

@@ -4,8 +4,6 @@
 import type {
   AssembledRoutineContext,
   RoutineIntelligenceProposal,
-  ProductCategory,
-  RoutineAction,
   DayOfWeek,
 } from './types.ts';
 
@@ -151,93 +149,51 @@ export function validateRoutineProposal(
     }
   }
 
-  // 2. Validate amSteps
-  const amOrders = new Set<number>();
-  for (let i = 0; i < (proposal.amSteps || []).length; i++) {
-    const step = proposal.amSteps[i];
-    const prodName = step.productName ?? (step as any).product_name ?? '';
-    const timing = step.timing;
-    const key = `${(step.brand || '').trim().toLowerCase()}::${prodName.trim().toLowerCase()}`;
-    const keyActives = catalogMap.get(key)?.keyActives || [];
+  const hasText = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+  const validateStepGroup = (steps: RoutineIntelligenceProposal['amSteps'] | undefined, expectedTiming: 'am' | 'pm') => {
+    const label = expectedTiming.toUpperCase();
+    const seenOrders = new Set<number>();
+    for (let i = 0; i < (steps || []).length; i++) {
+      const step = steps![i];
+      const prodName = step.productName ?? (step as any).product_name ?? '';
+      const key = `${(step.brand || '').trim().toLowerCase()}::${prodName.trim().toLowerCase()}`;
+      const keyActives = catalogMap.get(key)?.keyActives || [];
 
-    if (!Number.isInteger(step.order) || step.order < 1 || amOrders.has(step.order)) {
-      errors.push(`AM step '${prodName}' must have a unique positive integer order.`);
-    }
-    amOrders.add(step.order);
+      if (!Number.isInteger(step.order) || step.order < 1 || seenOrders.has(step.order)) {
+        errors.push(`${label} step '${prodName}' must have a unique positive integer order.`);
+      }
+      seenOrders.add(step.order);
 
-    if (timing !== 'am') {
-      errors.push(`Step '${prodName}' in amSteps has timing '${timing}', expected 'am'.`);
-    }
-    if (!VALID_CATEGORIES.has(step.category)) {
-      errors.push(`AM step '${prodName}' has invalid category '${step.category}'.`);
-    }
-    // Retinoid PM Invariant
-    if (isRetinoid(prodName, keyActives)) {
-      errors.push(`Active retinoid invariant: Retinoid (${prodName}) must NOT be in the AM routine.`);
-    }
-    // Pregnancy Contraindication Invariant
-    if (isPregnancyConcern && isContraindicatedInPregnancy(prodName, keyActives)) {
-      errors.push(`Pregnancy safety invariant: Contraindicated active (${prodName}) must NOT be in the routine.`);
-    }
-    // Days Invariant
-    for (const d of step.days || []) {
-      if (!VALID_DAYS.has(d)) {
-        errors.push(`AM step '${prodName}' has invalid day '${d}'.`);
+      if (step.timing !== expectedTiming) {
+        errors.push(`Step '${prodName}' in ${expectedTiming}Steps has timing '${step.timing}', expected '${expectedTiming}'.`);
+      }
+      if (!VALID_CATEGORIES.has(step.category)) {
+        errors.push(`${label} step '${prodName}' has invalid category '${step.category}'.`);
+      }
+      if (expectedTiming === 'am' && isRetinoid(prodName, keyActives)) {
+        errors.push(`Active retinoid invariant: Retinoid (${prodName}) must NOT be in the AM routine.`);
+      }
+      if (expectedTiming === 'pm' && isSunscreen(prodName, step.category)) {
+        errors.push(`Sunscreen invariant: Sunscreen (${prodName}) cannot be in the PM routine.`);
+      }
+      if (isPregnancyConcern && isContraindicatedInPregnancy(prodName, keyActives)) {
+        errors.push(`Pregnancy safety invariant: Contraindicated active (${prodName}) must NOT be in the routine.`);
+      }
+      for (const d of step.days || []) {
+        if (!VALID_DAYS.has(d)) {
+          errors.push(`${label} step '${prodName}' has invalid day '${d}'.`);
+        }
+      }
+      if (!hasText(step.brand) || !hasText(prodName) || !hasText(step.amount) || !hasText(step.area) || !hasText(step.purpose) || !hasText(step.whyChosen ?? (step as any).why_chosen)) {
+        errors.push(`${label} step ${i + 1} is missing one or more required fields (brand, productName, amount, area, purpose, whyChosen).`);
+      }
+      if (!catalogMap.has(key)) {
+        errors.push(`${label} step '${prodName}' by '${step.brand}' is missing from catalogProducts.`);
       }
     }
-    // Required fields
-    if (!step.brand || !prodName || !step.amount || !step.area || !step.purpose || !(step.whyChosen ?? (step as any).why_chosen)) {
-      errors.push(`AM step ${i + 1} is missing one or more required fields (brand, productName, amount, area, purpose, whyChosen).`);
-    }
-    // Catalog linkage
-    if (!catalogMap.has(key)) {
-      errors.push(`AM step '${prodName}' by '${step.brand}' is missing from catalogProducts.`);
-    }
-  }
-
-  // 3. Validate pmSteps
-  const pmOrders = new Set<number>();
-  for (let i = 0; i < (proposal.pmSteps || []).length; i++) {
-    const step = proposal.pmSteps[i];
-    const prodName = step.productName ?? (step as any).product_name ?? '';
-    const timing = step.timing;
-    const key = `${(step.brand || '').trim().toLowerCase()}::${prodName.trim().toLowerCase()}`;
-    const keyActives = catalogMap.get(key)?.keyActives || [];
-
-    if (!Number.isInteger(step.order) || step.order < 1 || pmOrders.has(step.order)) {
-      errors.push(`PM step '${prodName}' must have a unique positive integer order.`);
-    }
-    pmOrders.add(step.order);
-
-    if (timing !== 'pm') {
-      errors.push(`Step '${prodName}' in pmSteps has timing '${timing}', expected 'pm'.`);
-    }
-    if (!VALID_CATEGORIES.has(step.category)) {
-      errors.push(`PM step '${prodName}' has invalid category '${step.category}'.`);
-    }
-    // Sunscreen AM Invariant
-    if (isSunscreen(prodName, step.category)) {
-      errors.push(`Sunscreen invariant: Sunscreen (${prodName}) cannot be in the PM routine.`);
-    }
-    // Pregnancy Contraindication Invariant
-    if (isPregnancyConcern && isContraindicatedInPregnancy(prodName, keyActives)) {
-      errors.push(`Pregnancy safety invariant: Contraindicated active (${prodName}) must NOT be in the routine.`);
-    }
-    // Days Invariant
-    for (const d of step.days || []) {
-      if (!VALID_DAYS.has(d)) {
-        errors.push(`PM step '${prodName}' has invalid day '${d}'.`);
-      }
-    }
-    // Required fields
-    if (!step.brand || !prodName || !step.amount || !step.area || !step.purpose || !(step.whyChosen ?? (step as any).why_chosen)) {
-      errors.push(`PM step ${i + 1} is missing one or more required fields (brand, productName, amount, area, purpose, whyChosen).`);
-    }
-    // Catalog linkage
-    if (!catalogMap.has(key)) {
-      errors.push(`PM step '${prodName}' by '${step.brand}' is missing from catalogProducts.`);
-    }
-  }
+  };
+  validateStepGroup(proposal.amSteps, 'am');
+  validateStepGroup(proposal.pmSteps, 'pm');
 
   // 4. Validate productDecisions
   for (const dec of proposal.productDecisions || []) {
@@ -299,9 +255,17 @@ export function validateRoutineProposal(
 
   const customerFacingText = [
     proposal.summarySentence,
-    ...(proposal.amSteps || []).flatMap((step) => [step.purpose, step.whyChosen, step.watchFor || '']),
-    ...(proposal.pmSteps || []).flatMap((step) => [step.purpose, step.whyChosen, step.watchFor || '']),
-    ...(proposal.productDecisions || []).map((decision) => decision.actionReason),
+    ...(proposal.amSteps || []).flatMap((step) => [
+      step.purpose,
+      step.whyChosen ?? (step as any).why_chosen ?? '',
+      step.watchFor ?? (step as any).watch_for ?? '',
+    ]),
+    ...(proposal.pmSteps || []).flatMap((step) => [
+      step.purpose,
+      step.whyChosen ?? (step as any).why_chosen ?? '',
+      step.watchFor ?? (step as any).watch_for ?? '',
+    ]),
+    ...(proposal.productDecisions || []).map((decision) => decision.actionReason ?? (decision as any).action_reason ?? ''),
   ].join(' ');
   if (PROHIBITED_ROUTINE_CLAIMS.test(customerFacingText)) {
     errors.push('Scope safety invariant: Routine content cannot diagnose, claim clinical identity, cure, or guarantee outcomes.');
@@ -316,6 +280,7 @@ export function validateRoutineProposal(
 export interface TrustedProductInfo {
   brand: string;
   name: string;
+  category?: string;
   isCatalogStandard: boolean;
   fullIngredients: string[];
   keyActives: string[];
@@ -371,7 +336,9 @@ export function validateSensitivities(
       const allIngredients = [
         ...(trusted.fullIngredients || []),
         ...(trusted.keyActives || []),
-      ].map((i) => (i ?? '').toLowerCase());
+      ]
+        .map((i) => (i ?? '').trim().toLowerCase())
+        .filter(Boolean);
 
       for (const sens of sensitivities) {
         const matched = allIngredients.find((ing) => ing.includes(sens) || sens.includes(ing));

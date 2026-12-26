@@ -283,33 +283,21 @@ export class MockDeriveService implements IDeriveService {
 
     // Baseline skin photos stored in memory for progress
     if (payload.skinPhotos) {
-      const photos: PhotoContextEntry[] = [];
-      if (payload.skinPhotos.frontUri) {
-        photos.push({
-          id: `ph_front_${Date.now()}`,
-          angle: 'front',
-          uri: payload.skinPhotos.frontUri,
-          capturedAt: new Date().toISOString(),
-          userNote: payload.skinPhotos.contextNote,
-        });
-      }
-      if (payload.skinPhotos.leftUri) {
-        photos.push({
-          id: `ph_left_${Date.now()}`,
-          angle: 'left',
-          uri: payload.skinPhotos.leftUri,
-          capturedAt: new Date().toISOString(),
-        });
-      }
-      if (payload.skinPhotos.rightUri) {
-        photos.push({
-          id: `ph_right_${Date.now()}`,
-          angle: 'right',
-          uri: payload.skinPhotos.rightUri,
-          capturedAt: new Date().toISOString(),
-        });
-      }
-      this.recentPhotos = photos;
+      const capturedAt = new Date().toISOString();
+      const entries: Array<{ angle: 'front' | 'left' | 'right'; uri?: string; userNote?: string }> = [
+        { angle: 'front', uri: payload.skinPhotos.frontUri, userNote: payload.skinPhotos.contextNote },
+        { angle: 'left', uri: payload.skinPhotos.leftUri },
+        { angle: 'right', uri: payload.skinPhotos.rightUri },
+      ];
+      this.recentPhotos = entries
+        .filter((entry): entry is typeof entry & { uri: string } => Boolean(entry.uri))
+        .map(({ angle, uri, userNote }) => ({
+          id: `ph_${angle}_${Date.now()}`,
+          angle,
+          uri,
+          capturedAt,
+          ...(userNote !== undefined ? { userNote } : {}),
+        }));
     }
 
     this.customerProfile = {

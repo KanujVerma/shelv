@@ -6,8 +6,8 @@ import { createIngredientContinuationProcessor } from './ingredientContinuationP
 import { createIngredientPanelSession, type IngredientPanelSession } from './ingredientPanelSession.ts';
 import { useAuthStore } from '../../stores/authStore';
 
-export function createLiveFreeEvidenceProcessor(panels: IngredientPanelSession = createIngredientPanelSession()) {
-  return createFreeEvidenceProcessor({
+function sharedLiveEvidenceDeps(panels: IngredientPanelSession) {
+  return {
     getScanSessionId: panels.getScanSessionId,
     getOwnerId: () => {
       const auth = useAuthStore.getState();
@@ -18,6 +18,12 @@ export function createLiveFreeEvidenceProcessor(panels: IngredientPanelSession =
     prepare: prepareFreeProductEvidence,
     upload: uploadFreeProductEvidence,
     status: readFreeProductEvidenceStatus,
+  };
+}
+
+export function createLiveFreeEvidenceProcessor(panels: IngredientPanelSession = createIngredientPanelSession()) {
+  return createFreeEvidenceProcessor({
+    ...sharedLiveEvidenceDeps(panels),
     resolve: resolveCatalogIdentity,
   });
 }
@@ -26,13 +32,7 @@ export function createLiveFreeEvidenceProcessor(panels: IngredientPanelSession =
 export function createLiveIngredientContinuationProcessor(action: import('../check/result-sheet/model').RequestedEvidenceAction,
   isCurrent: () => boolean, panels: IngredientPanelSession = createIngredientPanelSession()) {
   return createIngredientContinuationProcessor(action, isCurrent, {
-    getScanSessionId: panels.getScanSessionId,
-    getOwnerId: () => {
-      const auth = useAuthStore.getState();
-      return auth.status === 'SIGNED_IN' ? auth.sessionUserId : null;
-    },
-    readPhoto: readProductEvidencePhoto, createRequestId: createCatalogRequestId,
-    prepare: prepareFreeProductEvidence, upload: uploadFreeProductEvidence, status: readFreeProductEvidenceStatus,
+    ...sharedLiveEvidenceDeps(panels),
     continueIngredients: continueCatalogIngredients,
   });
 }

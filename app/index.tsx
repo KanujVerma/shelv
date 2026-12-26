@@ -35,32 +35,30 @@ export default function Index() {
     bootstrapRefreshing,
   });
 
+  const loading = <View style={styles.loadingContainer}><ActivityIndicator size="small" color={colors.ink} /></View>;
+
   // The root gate loads owner-bound context and chooses profile or Check.
   if (shell === 'hosted_free_integration') {
     if (authStatus === 'SIGNED_OUT') return <Redirect href="/(auth)/login" />;
-    return <View style={styles.loadingContainer}><ActivityIndicator size="small" color={colors.ink} /></View>;
+    return loading;
   }
 
   if (shell === 'local_free_integration') {
     if (accessStatus === 'READY' && access?.userId === sessionUserId) {
       return <Redirect href={resolveShellLanding(shell, access.managedAccess ? 'managed' : 'free')} />;
     }
-    return <View style={styles.loadingContainer}><ActivityIndicator size="small" color={colors.ink} /></View>;
-  }
-
-  if (destination.type === 'AUTH_LOADING') {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="small" color={colors.ink} />
-      </View>
-    );
+    return loading;
   }
 
   if (shell === 'scanner_first_preview') {
     return <Redirect href={resolveShellLanding(shell, 'free')} />;
   }
 
-  return <Redirect href={destination.route!} />;
+  if (destination.type === 'AUTH_LOADING' || !destination.route) {
+    return loading;
+  }
+
+  return <Redirect href={destination.route} />;
 }
 
 const styles = StyleSheet.create({

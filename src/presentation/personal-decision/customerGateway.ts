@@ -32,7 +32,23 @@ export const customerGateway: CustomerGateway = {
   },
   async load(owner) { assertOwner(owner); const result = await getPersonalContext(await captureClient(owner)); assertOwner(owner); if (result.ownerId !== owner) throw new Error('OWNER_MISMATCH'); return result; },
   async write(owner, request) { assertOwner(owner); const result = await writePersonalContext(request, await captureClient(owner)); assertOwner(owner); return result; },
-  async history(owner, request) { assertOwner(owner); const value = await requestPersonalContext(request, await captureClient(owner)); assertOwner(owner); if (!('items' in value) || !Array.isArray(value.items) || !('atRevision' in value) || value.atRevision !== request.atRevision || !('nextCursor' in value) || (value.nextCursor !== null && typeof value.nextCursor !== 'string')) throw new Error('INVALID_HISTORY'); const page = value as unknown as PersonalExperiencePage; if (page.items.some(item => item.ownerId !== owner)) throw new Error('OWNER_MISMATCH'); return page; },
+  async history(owner, request) {
+    assertOwner(owner);
+    const value = await requestPersonalContext(request, await captureClient(owner));
+    assertOwner(owner);
+    if (
+      !('items' in value)
+      || !Array.isArray(value.items)
+      || !('atRevision' in value)
+      || value.atRevision !== request.atRevision
+      || !('nextCursor' in value)
+      || (value.nextCursor !== null && typeof value.nextCursor !== 'string')
+      || !value.items.every(item => Boolean(item && typeof item === 'object' && 'ownerId' in item && typeof item.ownerId === 'string' && 'data' in item && item.data && typeof item.data === 'object'))
+    ) throw new Error('INVALID_HISTORY');
+    const page = value as unknown as PersonalExperiencePage;
+    if (page.items.some(item => item.ownerId !== owner)) throw new Error('OWNER_MISMATCH');
+    return page;
+  },
   async evaluate(owner, request) { assertOwner(owner); const result = await requestPersonalDecision(request, await captureClient(owner)); assertOwner(owner); return result; },
 };
 export const customerController = new CustomerController(customerGateway, createCatalogRequestId);

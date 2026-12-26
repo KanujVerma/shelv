@@ -127,8 +127,8 @@ function ProgressiveEditor({ ownerId, mode, decisionSnapshotId, entry, experienc
   useEffect(() => { customerController.setOwner(ownerId); if (ownerId) void customerController.load(); }, [ownerId]);
   const context = state.ownerId === ownerId ? state.context : null;
   const close = () => {
-    if (entry === '1') {
-      if (!ownerId || currentCustomerOwner() !== ownerId) return;
+    if (entry === '1' && ownerId) {
+      if (currentCustomerOwner() !== ownerId) return;
       useScannerEntryStore.getState().markProfileIntroHandled(ownerId);
       router.replace('/(tabs)/check');
     } else router.back();

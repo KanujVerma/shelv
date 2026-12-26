@@ -54,7 +54,7 @@ export function mountWalkthroughViewer(root,{snapshot,authorize=null,onUnavailab
 
 /** The public sample opts into coaching; authorized private viewers keep their guide. */
 function mountAnchoredViewer(root,{snapshot,showSampleDisclosure,endLinks,tour}){
- let disposed=false,generation=0,portalCleanup=null,portal=null,lastState=null;
+ let disposed=false,generation=0,portalCleanup=null,portal=null;
  const preferences=createMayaTourPreferences(),initial=preferences.initialMode();
  let touring=initial==='resume',welcoming=initial==='welcome';
  const shell=node('div',undefined,'walkthrough-shell maya-tour-shell'),portalHost=node('div',undefined,'walkthrough-portal');shell.append(portalHost);root.replaceChildren(shell);
@@ -95,7 +95,7 @@ function mountAnchoredViewer(root,{snapshot,showSampleDisclosure,endLinks,tour})
   widget.showStep({...state,target,interaction:config.interaction?{label:config.interaction.label,onInvoke:invoke}:null,last:state.index===state.total-1});
  }
  async function select(state){
-  const current=++generation;lastState=state;widget.suspend(true);portalCleanup?.();portalCleanup=null;portal=null;
+  const current=++generation;widget.suspend(true);portalCleanup?.();portalCleanup=null;portal=null;
   portalHost.replaceChildren(node('p','Opening Maya’s plan…','advisor-loading'));
   try{
    const adapters=await createWalkthroughAdapters(snapshot,{index:state.index});if(disposed||current!==generation)return;

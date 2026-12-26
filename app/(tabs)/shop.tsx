@@ -128,10 +128,6 @@ export default function ShopScreen() {
     ? { title: 'Your Shop is taking shape', body: 'Products will appear here after your routine is ready.', icon: 'sparkle' as const }
     : null;
 
-  // =============================================
-  // HANDLERS
-  // =============================================
-
   const handleScanPress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     analytics.track('shop_scan_opened', { source: 'shop_home' });
@@ -156,12 +152,8 @@ export default function ShopScreen() {
   const handleProductPress = (productId: string, productName: string) => {
     Haptics.selectionAsync().catch(() => {});
     analytics.track('shop_product_viewed', { productId, productName, source: 'shop_home' });
-    router.push(`/shop/${productId}` as any);
+    router.push(`/shop/${productId}`);
   };
-
-  // =============================================
-  // MEMBERSHIP UPSELL (non-member / guest fallback)
-  // =============================================
 
   const showProviderFeatures = showsProviderBetaFeatures(publicEnvironment.buildFlavor);
   const freeBeta = usesFreeExternalBetaPresentation(publicEnvironment.buildFlavor);
@@ -178,10 +170,6 @@ export default function ShopScreen() {
   };
 
   if (targetShell) return <PreviewShopShell />;
-
-  // =============================================
-  // RENDER: MEMBER SHOP
-  // =============================================
 
   if (isMember) {
     return (

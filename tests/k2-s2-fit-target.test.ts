@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { CatalogProductDetail } from '../src/contracts/ProductCatalog.ts';
 import type { ProductResolutionResult } from '../src/contracts/ProductIdentityResolver.ts';
 
-const target = await import('../src/presentation/personalization/fitTarget.ts').catch(() => ({} as Record<string, unknown>));
+const target = await import('../src/presentation/personalization/fitTarget.ts');
 const detail: CatalogProductDetail = {
   productId: 'p1', brand: 'Brand', name: 'Cream', category: 'moisturizer',
   imageUrl: null, isCatalogStandard: true, variantCount: 1, formulaState: 'verified_variant_available',

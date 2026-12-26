@@ -3,10 +3,10 @@ import {AuthFlow,flowExpiryDisposition} from '../server/auth-flow';import {Crede
 const ring=JSON.stringify({active:'one',keys:{one:Buffer.alloc(32,9).toString('base64url')}});
 const credentials={access_token:'synthetic-access',refresh_token:'synthetic-refresh',expires_at:1800003600,user:{id:'owner'},providerSessionId:'session'};
 function setup(){let now=1800000000000,record:any=null,exchanges=0,imports=0,revoked=false;
- const targets=new Map();const store={read:()=>structuredClone(record),write:(r:any)=>{record=structuredClone(r);}};
+ const store={read:()=>structuredClone(record),write:(r:any)=>{record=structuredClone(r);}};
  const auth={requestOtp:async(_email:string)=>({'synthetic-code-verifier':'synthetic-verifier'}),exchange:async()=>{exchanges++;return credentials;},upgrade:async()=>credentials};
  const targetAbsolute=now+28800000;const session={initialize:async(_c:any,_g:any)=>{imports++;return session.view();},view:async()=>{if(revoked)throw Error('session_ended');return {ownerId:'owner',csrf:'session-csrf',generation:1,absoluteExpiresAt:new Date(targetAbsolute).toISOString()};},retire:async()=>{revoked=true;}};
- const resolve=(id:string)=>{targets.set(id,session);return session;};
+ const resolve=()=>session;
  const envelope=new CredentialEnvelope(ring,'flow:a');const flow=new AuthFlow(store,envelope,auth,resolve,{now:()=>now,flowMs:600000});
  return {flow,auth,session,envelope,store,resolve,now:()=>now,record:()=>record,advance:(ms:number)=>{now+=ms;},exchanges:()=>exchanges,imports:()=>imports,revoke:()=>{revoked=true;},revoked:()=>revoked};
 }
@@ -53,7 +53,7 @@ test('uncertain target retirement keeps a durable encrypted retry reference and 
  await assert.rejects(f.flow.complete(s.csrf,'code'),/flow_ended/);f.session.retire=retire;await f.flow.cancel(s.csrf);assert.equal(f.revoked(),true);assert.equal(f.record().payload,null);
 });
 test('replacement fences an unacknowledged target but preserves only the exact acknowledged cookie target',async()=>{
- const f=setup(),s=await f.flow.bootstrap(),created=await f.flow.upgrade(s.csrf,{accessToken:'synthetic-access',refreshToken:'synthetic-refresh'});await f.flow.retire('different-acknowledged-session');assert.equal(f.revoked(),true);
+ const f=setup(),s=await f.flow.bootstrap();await f.flow.upgrade(s.csrf,{accessToken:'synthetic-access',refreshToken:'synthetic-refresh'});await f.flow.retire('different-acknowledged-session');assert.equal(f.revoked(),true);
  const g=setup(),t=await g.flow.bootstrap(),kept=await g.flow.upgrade(t.csrf,{accessToken:'synthetic-access',refreshToken:'synthetic-refresh'});await g.flow.retire(kept.sessionId);assert.equal(g.revoked(),false);await assert.rejects(g.flow.complete(t.csrf,'code'),/flow_ended/);
 });
 test('retirement failure retains only a bounded target reference, and expiry eventually erases it without a provider',async()=>{

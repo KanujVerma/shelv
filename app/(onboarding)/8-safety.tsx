@@ -322,13 +322,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
     paddingHorizontal: spacing.xs,
   },
-  subHeading: {
-    fontSize: typography.sizes.caption,
-    fontWeight: typography.weights.semibold,
-    color: colors.ink,
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
-  },
   chipsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -156,13 +156,13 @@ test('new admission JWT mode requires actual explicit source configuration', () 
   await assert.rejects(edgeModule.collectSupabaseFunctionSources({ repositoryRoot: root, configuration: target.supabase }), /requires explicit source configuration/);
 }));
 
-test('an explicitly false admission JWT flag is rejected before preparation output', () => fixture(async ({ root, options, put }) => {
+test('an explicitly false admission JWT flag is rejected before preparation output', () => fixture(async ({ options, put }) => {
   await put('supabase/config.toml', '[functions.concierge-admission]\nenabled = true\nverify_jwt = false\nentrypoint = "./functions/concierge-admission/index.ts"\n');
   await assert.rejects(module.prepareProductionRelease(options), /required verify-JWT|verify-JWT.*true/);
   await assert.rejects(access(options.outputDirectory));
 }));
 
-test('aliased CommonJS loading cannot produce an incomplete approved capsule', () => fixture(async ({ root, options, put }) => {
+test('aliased CommonJS loading cannot produce an incomplete approved capsule', () => fixture(async ({ options, put }) => {
   await put('supabase/functions/concierge-payments/index.ts', 'import value from "./loader.cjs"; export const handler = () => value;');
   await put('supabase/functions/concierge-payments/loader.cjs', 'const load = require; module.exports = load("./missing-unfrozen.cjs");');
   await assert.rejects(module.prepareProductionRelease(options), /CommonJS|unsupported loader|require/);

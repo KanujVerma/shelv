@@ -5,7 +5,7 @@ import { componentHarness, control, press } from './ux-profile-render.ts';
 const file = 'src/components/p0b-personalization/ContextFlow.tsx';
 let applied: ReturnType<typeof createContextDraft> | null = null;
 let exited = 0;
-const harness = componentHarness(file, 'ContextFlow', { onApply: (draft: any) => { applied = draft; }, onSkip: () => { exited++; } });
+const harness = componentHarness(file, 'ContextFlow', { onApply: (draft: ReturnType<typeof createContextDraft>) => { applied = draft; }, onSkip: () => { exited++; } });
 let nodes = harness.render();
 assert.ok(!nodes.some(node => node.props.label === 'Add other goals'), 'All goals appear in one picker');
 press(control(nodes, 'Dryness'));
@@ -37,7 +37,7 @@ for (const state of states) {
 }
 console.log('UX profile goal roles and unknown-state behavior passed');
 const editSaved = { drafts: [] as ReturnType<typeof createContextDraft>[] };
-const returning = componentHarness(file, 'ContextFlow', { initialDraft: edit, onApply: (value: any) => editSaved.drafts.push(value), onSkip() {} });
+const returning = componentHarness(file, 'ContextFlow', { initialDraft: edit, onApply: (value: ReturnType<typeof createContextDraft>) => editSaved.drafts.push(value), onSkip() {} });
 let editingNodes = returning.render();
 assert.ok(editingNodes.some(node => node.props.label === 'Save skin profile'), 'Returning users can save a relevant correction without replaying setup');
 press(control(editingNodes, 'Dryness'));

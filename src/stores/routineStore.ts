@@ -343,9 +343,16 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   setRoutineStatus: (status) =>
     set((state) => {
       if (!state.routine) return state;
+      const isAwaitingReview = status === 'awaiting_review';
+      const todayDominantStatus = isAwaitingReview
+        ? 'Final review in progress. Your concierge will publish your plan shortly.'
+        : status === 'published' || status === 'approved'
+        ? 'Your plan is ready.'
+        : state.todayDominantStatus;
       return {
         routine: { ...state.routine, status },
-        isPlanUnderReview: status === 'awaiting_review',
+        isPlanUnderReview: isAwaitingReview,
+        todayDominantStatus,
       };
     }),
 }));

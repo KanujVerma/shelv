@@ -3,7 +3,6 @@ import {safeContentUrl} from '../advisor/presentation-model.js';
 import {ingredientButton} from './ingredient-components.js';
 import {wireIngredientGuide} from '../advisor/plan-preview.js';
 import {productFormula} from './formula-data.js';
-export {productFormula} from './formula-data.js';
 export function productIngredientsButton(product){
  if(!product?.name)return '';
  return `<button class="text-button product-ingredients-button" data-product-ingredients="${esc(product.id||product.name)}" data-product-name="${esc(product.name)}" data-product-url="${esc(safeContentUrl(product.productUrl)||'')}" aria-label="Full ingredient list for ${esc(product.name)}">Full ingredient list</button>`;

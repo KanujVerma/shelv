@@ -58,7 +58,7 @@ test('native SQL independently rejects unreviewed/unknown/contradictory baseline
 });
 test('native empty path retains owner/edit/publish/revocation authorization and no direct role grants',{skip:!enabled},async()=>{
  const s=setup();await s.intake(empty(),[],'client',0,randomUUID(),403);await s.intake(empty(),[],'viewer',0,randomUUID(),403);const id=randomUUID();await s.intake(empty(),[],'editor',0,id);await s.draft(plan(),'editor');await s.write('publish_v2',{},'editor',s.revision(),randomUUID(),403);await s.write('publish_v2');await s.op('other',{action:'advisor_read_v2',clientId:s.client},403);assert.equal((await s.op('other',{action:'client_read_v2'})).plan,null);
- sql(`update concierge.advisors set active=false where user_id=${lit(s.editor)}`);await s.intake(empty(),[],'editor',0,id,403);sql(`update concierge.enrollments set status='revoked' where client_id=${lit(s.client)}`);await s.read().then(()=>assert.fail('revoked client read'),()=>{});await s.intake(empty(),[],'advisor',s.revision(),randomUUID(),403);
+ sql(`update concierge.advisors set active=false where user_id=${lit(s.editor)}`);await s.intake(empty(),[],'editor',0,id,403);sql(`update concierge.enrollments set status='revoked' where client_id=${lit(s.client)}`);await s.op('client',{action:'client_read_v2'},403);await s.intake(empty(),[],'advisor',s.revision(),randomUUID(),403);
  for(const role of ['anon','authenticated','service_role'])denied(`set role ${role};select * from concierge.intake_presentations`,'permission denied');
 });
 test('native none journey supports every manual service/product method and only explicit Start activates one slot',{skip:!enabled},async()=>{

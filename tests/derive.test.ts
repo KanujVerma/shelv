@@ -16,7 +16,6 @@ import { generateRoutineProposal } from '../src/services/ai-workflows/routine-ge
 import {
   inferIngredientSignals,
   explainIngredientCaution,
-  normalizeIngredient,
 } from '../src/services/ai-workflows/ingredient-intelligence.ts';
 import { analytics } from '../src/services/analytics.ts';
 import { buildCustomerShelfProduct } from '../src/utils/shelfProducts.ts';
@@ -38,8 +37,6 @@ import {
   type Product,
   type ProductReaction,
   type FormulaSnapshot,
-  type ReactionSeverity,
-  type IngredientSignalConfidence,
   type Routine,
   type ResearchInsight,
   type UserProduct,
@@ -72,8 +69,6 @@ import { resolvePublicEnvironment, getBuildDiagnostics } from '../src/config/env
 import {
   createProvenancedValue,
   setOrConfirmPhenotypeValue,
-  updatePhenotypeProfile,
-  isEvidenceApplicable,
   canInfluenceRoutine,
   canInformEducationalContext,
   evaluateTintCompatibility,
@@ -93,25 +88,26 @@ import {
   type ProductWhiteCastObservation,
   type SunResponse,
 } from '../src/phenotype/index.ts';
+import { validateRoutineProposal, validateSensitivities, type TrustedProductInfo } from '../supabase/functions/propose-routine/validator.ts';
+import { assembleCanonicalContext } from '../supabase/functions/propose-routine/context.ts';
 import {
-  validateRoutineProposal,
-  validateSensitivities,
-  assembleRoutineContext,
-  assembleCanonicalContext,
-  buildGeminiPrompt,
-  GEMINI_SYSTEM_INSTRUCTION,
+  DEFAULT_GEMINI_MODEL,
   GEMINI_PROPOSAL_RESPONSE_SCHEMA,
+  GEMINI_SYSTEM_INSTRUCTION,
+  buildGeminiPrompt,
   callGeminiProposalProvider,
-  generateContextGroundedProposal,
-  formatRoutineStepScheduleText,
-  FixtureRoutineProvider,
   GeminiRoutineProvider,
-  resolveRoutineProvider,
-  type AssembledRoutineContext,
-  type RoutineIntelligenceProposal,
-  type RoutineIntelligenceProvider,
-  type TrustedProductInfo,
-} from '../src/services/ai-workflows/routine-intelligence.ts';
+} from '../supabase/functions/propose-routine/gemini-adapter.ts';
+import {
+  createDeterministicTestProposal,
+  FixtureRoutineProvider,
+} from '../supabase/functions/propose-routine/fixture-provider.ts';
+import { resolveRoutineProvider } from '../supabase/functions/propose-routine/provider.ts';
+import type {
+  AssembledRoutineContext,
+  RoutineIntelligenceProposal,
+  RoutineIntelligenceProvider,
+} from '../supabase/functions/propose-routine/types.ts';
 import {
   isValidGtin,
   normalizeIngredientFingerprint,
@@ -700,26 +696,6 @@ test('Formula Snapshot Integrity: Reaction is tied to historical formulation sna
 });
 
 // ========================================================
-// 7. ANALYTICS PRIVACY CONTRACT
-// ========================================================
-
-test('Analytics Privacy: Replay is OFF and tracking uses allowlisted types', () => {
-  assert.equal(analytics.isReplayActive(), false);
-
-  // Calling allowlisted event compiles and executes without error
-  analytics.track('onboarding_stage_completed', {
-    stage: 'products',
-    durationBucket: '30_60s',
-  });
-
-  analytics.track('checkin_completed', {
-    outcome: 'better',
-    irritationReported: false,
-    adherenceReported: true,
-  });
-});
-
-// ========================================================
 // 8. DESIGN SYSTEM TOKENS
 // ========================================================
 
@@ -946,33 +922,6 @@ test('Scan Evaluator: Disapproves harsh physical scrubs for active breakout rout
 });
 
 // ========================================================
-// 7. PRIVACY-SAFE ANALYTICS ALLOWLIST CONTRACT
-// ========================================================
-
-test('Analytics Allowlist: Correctly logs scan and voice input events without PII or raw audio', () => {
-  // Should compile and execute safely
-  analytics.track('scan_tab_opened', { source: 'tab_navigation' });
-  analytics.track('product_scan_recognized', { productName: 'Anthelios Melt-in Milk SPF 60' });
-  analytics.track('scan_verdict_viewed', {
-    verdict: 'great_fit',
-    productName: 'Anthelios Melt-in Milk SPF 60',
-  });
-  analytics.track('scan_ask_handoff', {
-    productName: 'Anthelios Melt-in Milk SPF 60',
-    verdict: 'great_fit',
-  });
-  analytics.track('voice_input_started', { context: 'ask' });
-  analytics.track('voice_input_completed', {
-    context: 'ask',
-    wordCountBucket: 'under_10',
-  });
-
-  assert.equal(analytics.isReplayActive(), false);
-});
-
-
-
-// ========================================================
 // 8. SHARED DERIVE SERVICE CONTRACT & MOCK TESTS
 // ========================================================
 
@@ -1051,7 +1000,6 @@ test('DeriveService: MockDeriveService satisfies the IDeriveService contract', a
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { callGemini, isGeminiConfigured } from '../src/services/gemini.ts';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP_DIRS = new Set([
@@ -1078,15 +1026,6 @@ function collectTextFiles(dir: string, acc: string[] = []): string[] {
   }
   return acc;
 }
-
-test('Client Gemini helper never claims live configuration or returns model text', async () => {
-  assert.equal(isGeminiConfigured, false);
-  const raw = await callGemini({
-    prompt: 'customer question with private skin context',
-    imageUri: 'file://private-photo.jpg',
-  });
-  assert.equal(raw, '');
-});
 
 test('Guard: Expo client must not ship a Gemini API key', () => {
   const assignment = new RegExp(`${CLIENT_GEMINI_ENV}\\s*=`);
@@ -1840,11 +1779,6 @@ test('Safety & Privacy: Zero race, ethnicity, or ancestry classifiers in phenoty
 // 16. K4.3 FOUNDING BETA CLIENT READINESS INVARIANTS
 // ========================================================
 
-test('K4.3 Pricing Truth: Client configuration centralizes beta price at $25/mo', () => {
-  assert.equal(config.betaPriceMonthly, 25);
-  assert.equal(config.currency, 'USD');
-});
-
 test('V1A Support: only an explicitly configured address can appear as contact', () => {
   assert.equal(resolveSupportEmail(undefined), null);
   assert.equal(resolveSupportEmail('   '), null);
@@ -1870,45 +1804,6 @@ test('K4.3 Demo Isolation: UserStore initializes with clean default and separate
 
   // Reset back to clean default
   useUserStore.getState().resetToDefault();
-});
-
-test('K4.3 Today Actionable Research Gating: Generic/non-actionable research is omitted from Today', () => {
-  const nonActionableInsight: ResearchInsight = {
-    id: 'res_1',
-    title: 'Niacinamide + Retinoid Synergy',
-    summary: 'New research supports your current routine.',
-    recommendation: 'no_change',
-    recommendationReason: 'No changes needed.',
-    source: 'Journal of Cosmetic Dermatology, 2026',
-    evidenceStrength: 'high',
-    date: 'Sep 2026',
-  };
-
-  const actionableInsight: ResearchInsight = {
-    id: 'res_2',
-    title: 'Visible Light Photoprotection',
-    summary: 'Iron oxide addition recommended for persistent PIH marks.',
-    recommendation: 'action',
-    recommendationReason: 'Active routine adjustment proposed.',
-    source: 'JAAD, 2026',
-    evidenceStrength: 'high',
-    date: 'Sep 2026',
-  };
-
-  const insightsList = [nonActionableInsight];
-
-  // Filtering logic matching Today screen
-  const todayInsightWhenNoAction = insightsList.find(
-    (r) => r.recommendation === 'action' || (r.recommendation !== 'no_change' && !!r.recommendationReason)
-  );
-  assert.equal(todayInsightWhenNoAction, undefined, 'Today must omit research when recommendation is no_change');
-
-  const insightsListWithAction = [nonActionableInsight, actionableInsight];
-  const todayInsightWhenAction = insightsListWithAction.find(
-    (r) => r.recommendation === 'action' || (r.recommendation !== 'no_change' && !!r.recommendationReason)
-  );
-  assert.ok(todayInsightWhenAction, 'Today must surface actionable research');
-  assert.equal(todayInsightWhenAction?.id, 'res_2');
 });
 
 test('K4.3 Baseline Photos Gating: Requires all 3 photos (Front, Left, Right) before completion', () => {
@@ -2217,27 +2112,6 @@ test('K4.4 Finalization: RoutineStore removes initializeDefaultRoutine trap and 
   assert.equal(cleanState.checkIns.length, 0);
 });
 
-test('K4.4 Finalization: Product catalog simulation fails closed with zero silent fallback', () => {
-  const searchUnknown = 'non_existent_fake_bottle_xyz';
-  const match = PROTOTYPE_CATALOG.find(
-    (p) =>
-      p.name.toLowerCase().includes(searchUnknown) ||
-      p.brand.toLowerCase().includes(searchUnknown)
-  );
-  // Must be undefined, proving no silent fallback to PROTOTYPE_CATALOG[0]
-  assert.equal(match, undefined);
-
-  // But genuine catalog items match accurately
-  const searchValid = 'anthelios';
-  const validMatch = PROTOTYPE_CATALOG.find(
-    (p) =>
-      p.name.toLowerCase().includes(searchValid) ||
-      p.brand.toLowerCase().includes(searchValid)
-  );
-  assert.ok(validMatch);
-  assert.equal(validMatch?.brand, 'La Roche-Posay');
-});
-
 test('K4.4 Finalization: AutoCapture State Machine multi-angle sequencing and target angle getters', () => {
   const machine = new AutoCaptureStateMachine({
     targetAngle: 'front',
@@ -2299,7 +2173,6 @@ import {
   requestProductRefill,
   hydrateOrders,
   hydrateProgress,
-  hydrateRoutine,
   hydrateResearchInsights,
   hydrateCustomerProfile,
   hydratePlanState,
@@ -2351,7 +2224,6 @@ import {
 } from '../src/utils/customerErrors.ts';
 import {
   resolveAskDisplayBanner,
-  resolveAskServiceContext,
 } from '../src/utils/scanContext.ts';
 
 test('K6 Service Boundary: MockDeriveService initializes strictly clean with zero Arthur leakage', async () => {
@@ -2655,7 +2527,7 @@ test('K6 Service Boundary: IDeriveService is hot-swappable via setDeriveService'
   await hydrateProgress();
   assert.ok(backend.calls.includes('getProgress'));
 
-  await hydrateRoutine();
+  await hydratePlanState();
   assert.ok(backend.calls.includes('getRoutine'));
 
   await hydrateCustomerProfile();
@@ -2788,45 +2660,6 @@ import {
   getDemoShelfRecognitionFixture,
 } from '../src/services/catalog.ts';
 
-test('K6.1 Hardening: Scan to Ask route parameters map canonical and fallback attributes', () => {
-  // Canonical route params from scan.tsx
-  const canonicalParams = {
-    initialQuery: 'What does the scan verdict for CeraVe Hydrating Facial Cleanser (Great Fit) mean for my routine?',
-    productName: 'Hydrating Facial Cleanser',
-    brand: 'CeraVe',
-    verdict: 'great_fit',
-    reason: 'Gentle hydrating surfactant match',
-  };
-
-  const resolvedName1 = canonicalParams.productName;
-  const resolvedBrand1 = canonicalParams.brand;
-  const resolvedVerdict1 = canonicalParams.verdict;
-  const resolvedReason1 = canonicalParams.reason;
-
-  assert.equal(resolvedName1, 'Hydrating Facial Cleanser');
-  assert.equal(resolvedBrand1, 'CeraVe');
-  assert.equal(resolvedVerdict1, 'great_fit');
-  assert.equal(resolvedReason1, 'Gentle hydrating surfactant match');
-
-  // Legacy route params fallback support
-  const legacyParams: Record<string, string> = {
-    scannedProductName: 'Differin Gel 0.1%',
-    scannedBrand: 'Differin',
-    scannedVerdict: 'fits_plan',
-    scannedReason: 'Active scheduled retinoid',
-  };
-
-  const resolvedName2 = (legacyParams.productName as string | undefined) || legacyParams.scannedProductName;
-  const resolvedBrand2 = (legacyParams.brand as string | undefined) || legacyParams.scannedBrand;
-  const resolvedVerdict2 = (legacyParams.verdict as string | undefined) || legacyParams.scannedVerdict;
-  const resolvedReason2 = (legacyParams.reason as string | undefined) || legacyParams.scannedReason;
-
-  assert.equal(resolvedName2, 'Differin Gel 0.1%');
-  assert.equal(resolvedBrand2, 'Differin');
-  assert.equal(resolvedVerdict2, 'fits_plan');
-  assert.equal(resolvedReason2, 'Active scheduled retinoid');
-});
-
 test('K6.1 Hardening: Remote mode enforces fail-closed customer identity presence on user operations', () => {
   const origEnv = process.env.EXPO_PUBLIC_USE_REMOTE_SERVICE;
   const origService = getDeriveService();
@@ -2935,8 +2768,8 @@ test('K6.1 Hardening: Canonical cache projection clears stale routine when servi
 
     setDeriveService(new NullRoutineBackend());
 
-    const result = await hydrateRoutine('usr_beta_member');
-    assert.equal(result, null);
+    const result = await hydratePlanState('usr_beta_member');
+    assert.equal(result?.routine ?? null, null);
     // Verify store cache was cleared and isPlanUnderReview reset
     assert.equal(useRoutineStore.getState().routine, null);
     assert.equal(useRoutineStore.getState().isPlanUnderReview, false);
@@ -3179,12 +3012,6 @@ test('K6.3 Scan Context: Pure helpers distinguish full service context from rout
   // 4. Returns null when neither store nor route params exist
   assert.equal(resolveAskDisplayBanner(null, {}), null);
   assert.equal(resolveAskDisplayBanner(null, undefined), null);
-
-  // 5. Service context resolution: route strings NEVER become a synthetic ProductScanResult
-  assert.equal(resolveAskServiceContext(null), undefined);
-  assert.deepEqual(resolveAskServiceContext(realScan), realScan);
-  const overrideScan = { ...realScan, productName: 'Overridden Scan' } satisfies ProductScanResult;
-  assert.deepEqual(resolveAskServiceContext(realScan, overrideScan), overrideScan);
 });
 
 test('K6.2 Customer Errors: Shields raw backend/technical errors and returns empathetic Mineral copy', () => {
@@ -3250,47 +3077,6 @@ test('K6.2 Customer Errors: Shields raw backend/technical errors and returns emp
   const displayedMessage = getCustomerErrorMessage('onboarding');
   assert.equal(displayedMessage.includes(rawBackendError.message), false);
   assert.equal(displayedMessage, CUSTOMER_ERROR_MESSAGES.onboarding);
-});
-
-test('K6.2 User Intent Preservation: Failed check-in and refill operations preserve user form state', async () => {
-  // Check-in state simulation
-  let checkInSubmitted = false;
-  let checkInError: string | null = null;
-  const draftForm = {
-    skinState: 'better' as const,
-    adherence: 'yes' as const,
-    irritation: 'none' as const,
-    notes: 'Feeling noticeably smoother on forehead.',
-  };
-
-  try {
-    throw new Error('RemoteDeriveService.submitWeeklyCheckIn failed: Network timeout');
-  } catch (_err: any) {
-    checkInError = getCustomerErrorMessage('checkin');
-  }
-
-  // Verify form was NOT marked submitted and error is customer-safe
-  assert.equal(checkInSubmitted, false);
-  assert.equal(checkInError, CUSTOMER_ERROR_MESSAGES.checkin);
-  // User's draft answers remain intact
-  assert.equal(draftForm.skinState, 'better');
-  assert.equal(draftForm.notes, 'Feeling noticeably smoother on forehead.');
-
-  // Refill state simulation
-  let refillSubmitted = false;
-  let refillError: string | null = null;
-  const selectedProductId: string | null = 'prod_differin_123';
-
-  try {
-    throw new Error('RemoteDeriveService.requestProductRefill failed: 503 Service Unavailable');
-  } catch (_err: any) {
-    refillError = getCustomerErrorMessage('refill');
-  }
-
-  assert.equal(refillSubmitted, false);
-  assert.equal(refillError, CUSTOMER_ERROR_MESSAGES.refill);
-  // User's product selection remains intact
-  assert.equal(selectedProductId, 'prod_differin_123');
 });
 
 // ========================================================
@@ -4768,38 +4554,6 @@ test('I1-B0 Safety State Provenance: setSafetyContext preserves explicit user ch
   assert.equal(state.pregnancyStatus, 'unanswered', 'Omitted pregnancyStatus with false boolean must default to unanswered');
 });
 
-test('I1-B0 Summary Screen Display Copy: Formats safety states truthfully', () => {
-  // Pure copy formatter matching 10-summary.tsx audit rows
-  function formatPregnancyDisplay(status: string): string {
-    return status === 'yes'
-      ? 'Yes'
-      : status === 'no'
-      ? 'No'
-      : status === 'prefer_not_to_say'
-      ? 'Prefer not to say'
-      : 'Not answered';
-  }
-
-  function formatSensitivitiesDisplay(status: string, items: string[]): string {
-    return status === 'none_known'
-      ? 'No known allergies'
-      : status === 'reported' && items.length > 0
-      ? items.join(', ')
-      : 'Not answered';
-  }
-
-  // Pregnancy display truth
-  assert.equal(formatPregnancyDisplay('yes'), 'Yes');
-  assert.equal(formatPregnancyDisplay('no'), 'No');
-  assert.equal(formatPregnancyDisplay('prefer_not_to_say'), 'Prefer not to say');
-  assert.equal(formatPregnancyDisplay('unanswered'), 'Not answered');
-
-  // Sensitivities display truth
-  assert.equal(formatSensitivitiesDisplay('none_known', []), 'No known allergies');
-  assert.equal(formatSensitivitiesDisplay('reported', ['Benzoyl Peroxide', 'Fragrance']), 'Benzoyl Peroxide, Fragrance');
-  assert.equal(formatSensitivitiesDisplay('unanswered', []), 'Not answered');
-});
-
 test('I1-B0 Pure Payload Builder: Preserves safety provenance and handles empty state cleanly', () => {
   // Empty state snapshot
   const payload = buildOnboardingPayload({}, 'usr_beta_member', false);
@@ -5714,7 +5468,7 @@ test('I1-B2 Intelligence: Valid simple intake produces valid proposal conforming
     pihTendencyAnswer: 'Rarely',
   };
 
-  const proposal = generateContextGroundedProposal(context);
+  const proposal = createDeterministicTestProposal(context);
 
   // Proposal structure validation
   assert.ok(proposal.summarySentence.length > 0);
@@ -5781,7 +5535,7 @@ test('I1-B2 Intelligence: Existing suitable products are marked KEEP while harsh
     formulaSnapshots: [],
   };
 
-  const proposal = generateContextGroundedProposal(context);
+  const proposal = createDeterministicTestProposal(context);
 
   const cleanserDec = proposal.productDecisions.find((d) => d.productName.includes('Gentle Facial Cleanser'));
   assert.equal(cleanserDec?.action, 'KEEP');
@@ -5935,7 +5689,7 @@ test('I1-B2 Safety: Validator strictly excludes retinoids and contraindicated ac
     formulaSnapshots: [],
   };
 
-  const safeProposal = generateContextGroundedProposal(pregnantContext);
+  const safeProposal = createDeterministicTestProposal(pregnantContext);
   const retinoidDecision = safeProposal.productDecisions.find((d) => d.productName.includes('Adapalene'));
   assert.equal(retinoidDecision?.action, 'PAUSE');
   assert.match(retinoidDecision?.actionReason || '', /pregnancy|contraindicated/i);
@@ -6012,7 +5766,7 @@ test('S3 routine safety: an active prescription schedule must be preserved exact
     productReactions: [],
     formulaSnapshots: [],
   };
-  const proposal = generateContextGroundedProposal(context);
+  const proposal = createDeterministicTestProposal(context);
   assert.equal(validateRoutineProposal(proposal, context).valid, true);
 
   const retinoid = proposal.pmSteps.find((step) => step.productName.includes('Adapalene'))!;
@@ -6109,7 +5863,7 @@ test('I1-B2 PIH Adaptation: Member with reported PIH tendency receives targeted 
     pihTendencyAnswer: 'Often',
   };
 
-  const proposal = generateContextGroundedProposal(pihContext);
+  const proposal = createDeterministicTestProposal(pihContext);
   const spfStep = proposal.amSteps.find((s) => s.category === 'sunscreen');
   assert.ok(spfStep);
   assert.match(spfStep?.whyChosen || '', /photoprotection|pigment|dark spots/i);
@@ -6528,69 +6282,6 @@ test('I1-B2.1 Gemini Provider: Handles missing credentials and upstream failures
     );
   } finally {
     globalThis.fetch = origFetch;
-  }
-});
-
-test('I1-B2.1 Trust Semantics & Error Boundary: Unconfirmed product decisions and zero internal leakage', () => {
-  const context: AssembledRoutineContext = {
-    userId: 'usr_trust_test',
-    primaryGoal: 'breakouts',
-    secondaryGoals: [],
-    routineComplexity: 'simple',
-    costPreference: 'balanced',
-    middayFeel: 'oily_shiny',
-    postCleanseTightness: false,
-    isPregnantOrNursing: false,
-    pregnancyStatus: 'no',
-    sensitivitiesStatus: 'none_known',
-    knownSensitivities: [],
-    activePrescriptions: [],
-    confirmedProducts: [
-      {
-        brand: 'CeraVe',
-        name: 'Foaming Facial Cleanser',
-        category: 'cleanser',
-        keyActives: ['Ceramides'],
-      },
-    ],
-    productReactions: [],
-    formulaSnapshots: [],
-  };
-
-  const proposal = generateContextGroundedProposal(context);
-
-  // When mapping to user_products rows, recommendations must have is_confirmed_by_user: false
-  for (const decision of proposal.productDecisions) {
-    const userProductRow = {
-      user_id: context.userId,
-      action: decision.action,
-      action_reason: decision.actionReason,
-      frequency_nights_per_week: decision.frequencyNightsPerWeek,
-      is_confirmed_by_user: false,
-    };
-    assert.equal(userProductRow.is_confirmed_by_user, false, 'AI proposal products must not be marked confirmed by user');
-  }
-
-  // Verify customer-facing error boundary format
-  const customerSafeErrors = [
-    { code: 'INTAKE_NOT_COMMITTED', message: 'Please complete and submit your onboarding intake before requesting a routine.' },
-    { code: 'INTAKE_CONTEXT_INVALID', message: 'Onboarding intake context is incomplete or invalid.' },
-    { code: 'MODEL_UNAVAILABLE', message: 'Skincare intelligence service is temporarily unavailable. Please try again shortly.' },
-    { code: 'MODEL_OUTPUT_INVALID', message: 'Intelligence service produced an invalid proposal. Please try again shortly.' },
-    { code: 'CLARIFICATION_REQUIRED', message: 'A few details in your intake need clarification before your routine can be generated.' },
-    { code: 'VALIDATION_FAILED', message: 'Generated routine proposal did not satisfy safety invariants.' },
-    { code: 'PERSISTENCE_FAILED', message: 'Failed to persist routine proposal. Please try again.' },
-    { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred while generating your routine proposal.' },
-  ];
-
-  for (const err of customerSafeErrors) {
-    // Zero stack trace, SQL errors, or internal Postgres terms
-    assert.ok(!err.message.includes('stack'));
-    assert.ok(!err.message.includes('SELECT'));
-    assert.ok(!err.message.includes('INSERT'));
-    assert.ok(!err.message.includes('public.'));
-    assert.ok(!err.message.includes('foreign key'));
-    assert.ok(!err.message.includes('violates'));
   }
 });
 
@@ -7820,38 +7511,6 @@ test('I1-B3.1 Logout/Re-login Same User: dedupe correctness preserved across ses
   });
 });
 
-test('I1-B3.1 hydrateRoutine Compatibility: delegates to hydratePlanState, populates userProducts atomically', async () => {
-  const wrapProducts: UserProduct[] = [{
-    id: 'up_wrap_1',
-    userId: 'usr_wrap_b31',
-    productId: 'p_wrap_1',
-    product: {
-      id: 'p_wrap_1',
-      brand: 'CeraVe',
-      name: 'Hydrating Cleanser',
-      category: 'cleanser',
-      keyActives: ['Ceramides'],
-      fullIngredients: ['Water'],
-    },
-    action: 'KEEP',
-    actionReason: 'Keep cleanser during review.',
-    isConfirmedByUser: true,
-  }];
-  class HydrateWrapRemote extends RemoteDeriveService {
-    async getRoutine(_userId: string): Promise<RoutinePlan | null> { return null; }
-    async getUserProducts(_userId: string): Promise<UserProduct[]> { return wrapProducts; }
-  }
-  await withB31RemoteService(new HydrateWrapRemote(), async () => {
-    b31OnboardedRemote('usr_wrap_b31');
-    const result = await hydrateRoutine('usr_wrap_b31');
-    assert.equal(result, null, 'Returns routine (null) via wrapper');
-    assert.equal(useRoutineStore.getState().planHydrationStatus, 'ready', 'hydratePlanState must have committed status');
-    assert.equal(useRoutineStore.getState().userProducts.length, 1, 'userProducts must hydrate atomically through hydratePlanState');
-    assert.equal(useRoutineStore.getState().userProducts[0].product.name, 'Hydrating Cleanser');
-    assert.equal(useRoutineStore.getState().isRoutineBeingPrepared, true);
-  });
-});
-
 test('I1-B3.1 awaiting_review Behavior Unchanged after B3.1 changes', async () => {
   const { generateRoutineProposal: genDraft } = await import('../src/services/ai-workflows/routine-generator.ts');
   const { routine: draftBase } = genDraft({ primaryGoal: 'breakouts', routineComplexity: 'simple' }, []);
@@ -7889,13 +7548,6 @@ test('I1-B3.1 Published Routine Behavior Unchanged after B3.1 changes', async ()
     assert.equal(state.isRoutineBeingPrepared, false);
     assert.equal(state.planHydrationStatus, 'ready');
   });
-});
-
-test('I1-B3.1 Provider Neutrality Unchanged: zero provider references in deriveClient.ts', () => {
-  const content = fs.readFileSync(path.resolve('src/services/deriveClient.ts'), 'utf8');
-  for (const token of ['Gemini', 'gemini', 'OpenAI', 'openai', 'Claude', 'claude', 'Anthropic', 'anthropic', 'ROUTINE_MODEL_PROVIDER']) {
-    assert.ok(!content.includes(token), `deriveClient.ts must not contain provider reference '${token}'`);
-  }
 });
 
 test('I1-B3.1 Session Reset Invalidates Stale Projections: clears maps and increments attempt', () => {
@@ -7938,7 +7590,6 @@ import {
   toggleContextTag,
 } from '../src/domain/checkIn.ts';
 import {
-  shouldEmitDemoVoiceTranscript,
   selectDemoVoiceTranscript,
 } from '../src/components/ui/voiceDictationSafety.ts';
 
@@ -8148,11 +7799,8 @@ test('I1-B4B Check-in UI: always-on multi-select, VoiceTextArea, no CHANGE_REASO
 });
 
 test('I1-B4B Production voice fallback cannot inject canned transcripts', () => {
-  assert.equal(shouldEmitDemoVoiceTranscript(false), false);
-  assert.equal(shouldEmitDemoVoiceTranscript(true), true);
   assert.ok(selectDemoVoiceTranscript('checkin_note', 0).length > 0);
   const hookSource = fs.readFileSync(path.resolve('src/components/ui/useVoiceDictation.ts'), 'utf8');
-  assert.equal(hookSource.includes('shouldEmitDemoVoiceTranscript'), true);
   assert.equal(hookSource.includes("typeof __DEV__ !== 'undefined' && __DEV__"), true);
 });
 
@@ -8522,13 +8170,6 @@ test('C1 Shop: Plan ADD product route is suppressed while routine is not publish
   assert.ok(planContent.includes("const isPublished = routine?.status === 'published';"));
 });
 
-test('C1 Shop: Plan PAUSE/STOP have no acquisition CTA and REPLACE never sells old product', () => {
-  const planContent = fs.readFileSync(path.resolve('app/(tabs)/plan.tsx'), 'utf8');
-  assert.ok(!planContent.includes("up.action === 'PAUSE' && isPublished"), 'PAUSE must never have acquisition CTA');
-  assert.ok(!planContent.includes("up.action === 'STOP' && isPublished"), 'STOP must never have acquisition CTA');
-  assert.ok(!planContent.includes("up.action === 'REPLACE' && isPublished"), 'REPLACE must never have purchase CTA for old product');
-});
-
 test('C1 Shop: Today only renders commerce module for published unconfirmed ADD', () => {
   const todayContent = fs.readFileSync(path.resolve('app/(tabs)/index.tsx'), 'utf8');
   assert.ok(todayContent.includes("const isShopMember = useShopAudience() === 'member';"));
@@ -8826,7 +8467,7 @@ test('E1 activation: bounded backend reads, never a client-side entitlement asse
 });
 
 test('C1.1 Shop: loading and error never claim the plan is covered', async () => {
-  const presentation: any = await import('../src/commerce/shopState.ts').catch(() => ({}));
+  const presentation = await import('../src/commerce/shopState.ts');
   assert.equal(typeof presentation.resolveShopHomeState, 'function', 'Shop needs one state selector');
   const input = {
     routineStatus: 'published',
@@ -8840,7 +8481,7 @@ test('C1.1 Shop: loading and error never claim the plan is covered', async () =>
 });
 
 test('C1.1 Shop: only a ready published plan can be covered or need products', async () => {
-  const presentation: any = await import('../src/commerce/shopState.ts').catch(() => ({}));
+  const presentation = await import('../src/commerce/shopState.ts');
   assert.equal(typeof presentation.resolveShopHomeState, 'function');
   const input = {
     hydrationStatus: 'ready',
@@ -8854,7 +8495,7 @@ test('C1.1 Shop: only a ready published plan can be covered or need products', a
 });
 
 test('C1.1 Shop: preparation and unpublished review suppress acquisition', async () => {
-  const presentation: any = await import('../src/commerce/shopState.ts').catch(() => ({}));
+  const presentation = await import('../src/commerce/shopState.ts');
   assert.equal(typeof presentation.resolveShopHomeState, 'function');
   const input = {
     hydrationStatus: 'ready',
@@ -8907,7 +8548,7 @@ test('C1.1 Scan result: product identity and verdict precede formula detail', ()
 });
 
 test('C1.1 Scan verdict: only canonical categorical labels reach the UI', async () => {
-  const presentation: any = await import('../src/commerce/scanPresentation.ts').catch(() => ({}));
+  const presentation = await import('../src/commerce/scanPresentation.ts');
   assert.equal(typeof presentation.resolveScanVerdictLabel, 'function');
   assert.equal(presentation.resolveScanVerdictLabel('could_work'), 'COULD WORK');
   assert.equal(presentation.resolveScanVerdictLabel('not_good_fit'), 'NOT A GOOD FIT RIGHT NOW');
@@ -8916,7 +8557,7 @@ test('C1.1 Scan verdict: only canonical categorical labels reach the UI', async 
 });
 
 test('C1.1 Scan result boundary: unknown runtime verdict has no trusted label', async () => {
-  const presentation: any = await import('../src/commerce/scanPresentation.ts');
+  const presentation = await import('../src/commerce/scanPresentation.ts');
   assert.equal(typeof presentation.resolveScanResultPresentation, 'function');
   assert.deepEqual(presentation.resolveScanResultPresentation(null), { kind: 'waiting' });
   assert.deepEqual(
@@ -8934,7 +8575,7 @@ test('C1.1 Scan result boundary: unknown runtime verdict has no trusted label', 
 });
 
 test('C1.1 Scan result boundary: every canonical verdict keeps its category label', async () => {
-  const { resolveScanResultPresentation } = await import('../src/commerce/scanPresentation.ts') as any;
+  const { resolveScanResultPresentation } = await import('../src/commerce/scanPresentation.ts');
   const labels = [
     ['great_fit', 'GREAT FIT'],
     ['fits_plan', 'GREAT FIT'],

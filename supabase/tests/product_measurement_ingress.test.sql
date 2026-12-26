@@ -14,8 +14,7 @@ select is((select count(*)::int from pg_policies where schemaname = 'public'
   and tablename = 'product_measurement_events'), 0, 'RLS exposes no customer policy');
 
 insert into auth.users (id, email, is_anonymous, raw_user_meta_data) values
-  ('e4000000-0000-4000-8000-000000000001', null, true, '{}'::jsonb),
-  ('e4000000-0000-4000-8000-000000000002', null, true, '{}'::jsonb);
+  ('e4000000-0000-4000-8000-000000000001', null, true, '{}'::jsonb);
 
 select lives_ok($$select public.record_product_measurement(
   'e4000000-0000-4000-8000-000000000001', 'check_completed',

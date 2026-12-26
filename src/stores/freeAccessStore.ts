@@ -31,7 +31,7 @@ export const useFreeAccessStore = create<FreeAccessProjection>((set, get) => ({
   },
   fail: (userId, attempt) => {
     const state = get();
-    if (state.attempt !== attempt || state.userId !== userId) return false;
+    if (state.attempt !== attempt || state.userId !== userId || state.status !== 'RESOLVING') return false;
     set({ status: 'ERROR', access: null });
     return true;
   },

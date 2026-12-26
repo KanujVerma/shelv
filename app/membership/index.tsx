@@ -116,8 +116,10 @@ export default function MembershipScreen() {
         ? await createMembershipCheckoutSession()
         : await createMembershipPortalSession();
       await Linking.openURL(session.url);
-      pending.current = true;
-      if (mounted.current) setActivationPending(true);
+      if (kind === 'checkout') {
+        pending.current = true;
+        if (mounted.current) setActivationPending(true);
+      }
       void checkActivation();
     } catch {
       if (mounted.current) {
@@ -134,7 +136,9 @@ export default function MembershipScreen() {
     if (activationPending) {
       void checkActivation();
     } else if (userId) {
-      void refreshCustomerBootstrap(userId);
+      void refreshCustomerBootstrap(userId).catch(() => {
+        if (mounted.current) setNotice('We could not refresh your membership status. Please try again.');
+      });
     }
   };
 

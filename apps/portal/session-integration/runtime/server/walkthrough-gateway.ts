@@ -19,7 +19,7 @@ export function createWalkthroughGateway(options:WalkthroughGatewayOptions){retu
         requireWalkthrough(request.method==='POST',404,'unavailable');
         requireWalkthrough(await options.limit(request),429,'unavailable');
         requireWalkthrough(request.headers.get('Origin')===options.origin&&request.headers.get('Sec-Fetch-Site')!=='cross-site',403,'unavailable');
-        requireWalkthrough(!request.headers.has('Authorization')&&request.headers.get('Content-Type')?.split(';')[0].trim()==='application/json',404,'unavailable');
+        requireWalkthrough(!request.headers.has('Authorization')&&request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()==='application/json',404,'unavailable');
         const body=record(await readWalkthroughJson(request));keys(body,['audience','token']);requireWalkthrough(body.audience==='walkthrough',404,'unavailable');
         const digest=await capabilityDigest(capability(body.token));
         const snapshot=projectWalkthrough(await options.read(digest));

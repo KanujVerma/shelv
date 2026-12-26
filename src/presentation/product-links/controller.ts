@@ -54,7 +54,10 @@ export function createProductLinkController(options: {
     publish({ ownerId: state.ownerId, url: '', requestId: null, kind: 'idle', message: null });
   };
   const submit = async (): Promise<ProductLinkIntakeResult | null> => {
-    if (state.kind === 'loading' && requestScanSessionId !== options.getScanSessionId?.()) reset();
+    if (state.kind === 'loading' && requestScanSessionId !== options.getScanSessionId?.()) {
+      reset();
+      return null;
+    }
     if (state.kind === 'loading') return null;
     const ownerId = state.ownerId;
     const url = state.url;

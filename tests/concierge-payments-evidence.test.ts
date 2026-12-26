@@ -19,7 +19,7 @@ function fixture(){
     if(call.name==='concierge_payment_evidence_commit')return {data:{evidenceId,quoteId,quoteVersion:2,status:'uploaded_unverified'},error:null};
     return {data:descriptor,error:null};},
   storage:{upload:async(path,bytes,contentType)=>{uploads.push({path,bytes,contentType});},sign:async(path,ttl)=>{signs.push({path,ttl});return 'https://storage.invalid/private/screenshot?token=secret';}}};
- return {ports,calls,uploads,signs,setDescriptor:(value:Record<string,unknown>)=>{descriptor=value;}};
+ return {ports,calls,uploads,signs};
 }
 test('screenshot upload reserves ownership and quote, binds bytes by hash and commits unverified evidence only',async()=>{
  const p=fixture();const r=await handlePaymentRequest(upload(),p.ports);assert.equal(r.status,200);assert.deepEqual(await r.json(),{evidenceId,quoteId,quoteVersion:2,status:'uploaded_unverified'});

@@ -1,11 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Linking,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +17,7 @@ import { Button } from '@/src/components/ui/Button';
 import { analytics } from '@/src/services/analytics';
 import { publicEnvironment } from '@/src/config/environment';
 import { showsProviderBetaFeatures } from '@/src/utils/membershipPresentation';
+import { openExternalUrl } from '@/src/utils/openExternalUrl';
 import { ResearchActionRecommendation } from '@/src/types/schema';
 import { hydrateResearchInsights } from '@/src/services/deriveClient';
 
@@ -42,16 +42,29 @@ export default function ResearchInsightDetailScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { researchInsights } = useRoutineStore();
+  const [loadingInsights, setLoadingInsights] = useState(researchInsights.length === 0);
+  const [insightLoadFailed, setInsightLoadFailed] = useState(false);
 
-  const insight = researchInsights.find((r) => r.id === id) || researchInsights[0];
+  const insight = researchInsights.find((r) => r.id === id);
 
   useEffect(() => {
-    if (researchInsights.length === 0) {
-      hydrateResearchInsights().catch((err) => {
-        console.warn('Failed to hydrate research insights:', err);
-      });
+    if (researchInsights.length > 0) {
+      setLoadingInsights(false);
+      return;
     }
-  }, []);
+    let active = true;
+    setLoadingInsights(true);
+    setInsightLoadFailed(false);
+    hydrateResearchInsights()
+      .catch((err) => {
+        console.warn('Failed to hydrate research insights:', err);
+        if (active) setInsightLoadFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoadingInsights(false);
+      });
+    return () => { active = false; };
+  }, [researchInsights.length]);
 
   useEffect(() => {
     if (insight) {
@@ -65,7 +78,13 @@ export default function ResearchInsightDetailScreen() {
   if (!insight) {
     return (
       <View style={[styles.container, { paddingTop: insets.top + 40 }]}>
-        <Text style={styles.notFoundText}>Insight not found.</Text>
+        <Text style={styles.notFoundText}>
+          {loadingInsights
+            ? 'Loading insight...'
+            : insightLoadFailed
+            ? 'Unable to load insight right now.'
+            : 'Insight not found.'}
+        </Text>
         <Button label="Go Back" onPress={() => router.back()} />
       </View>
     );
@@ -83,15 +102,8 @@ export default function ResearchInsightDetailScreen() {
     });
   };
 
-  const handleOpenSource = (url?: string) => {
-    if (!url) return;
-    Haptics.selectionAsync();
-    Linking.openURL(url).catch(() => {});
-  };
-
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => router.back()}
@@ -116,10 +128,8 @@ export default function ResearchInsightDetailScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Insight Title */}
         <Text style={styles.title}>{insight.title}</Text>
 
-        {/* Shelv Recommendation Verdict */}
         <View style={styles.recommendationCard}>
           <View style={styles.recommendationHeader}>
             <Badge label={recBadge.label} variant={recBadge.variant} size="medium" />
@@ -134,7 +144,6 @@ export default function ResearchInsightDetailScreen() {
           </Text>
         </View>
 
-        {/* Section 1: What the Research Found */}
         <View style={styles.section}>
           <View style={styles.sectionTitleRow}>
             <Icon name="sparkle" size={16} color={colors.brand} />
@@ -145,7 +154,6 @@ export default function ResearchInsightDetailScreen() {
           </View>
         </View>
 
-        {/* Section 2: Why It Matters To You */}
         {insight.whyItMattersToYou && (
           <View style={styles.section}>
             <View style={styles.sectionTitleRow}>
@@ -158,7 +166,6 @@ export default function ResearchInsightDetailScreen() {
           </View>
         )}
 
-        {/* Section 3: Peer-Reviewed Sources */}
         <View style={styles.section}>
           <View style={styles.sectionTitleRow}>
             <Icon name="checkCircle" size={16} color={colors.inkMuted} />
@@ -171,7 +178,7 @@ export default function ResearchInsightDetailScreen() {
                 <TouchableOpacity
                   key={i}
                   style={styles.sourceCard}
-                  onPress={() => handleOpenSource(src.url)}
+                  onPress={() => openExternalUrl(src.url)}
                   disabled={!src.url}
                   activeOpacity={src.url ? 0.7 : 1}
                 >
@@ -195,7 +202,6 @@ export default function ResearchInsightDetailScreen() {
           )}
         </View>
 
-        {/* Actions */}
         <View style={styles.actionContainer}>
           {showsProviderBetaFeatures(publicEnvironment.buildFlavor) ? (
           <Button

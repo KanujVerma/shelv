@@ -32,14 +32,15 @@ export function buildCustomerShelfProduct(
 
 /** Catalog identity is sourced, while package formula and actives remain unknown. */
 export function buildCatalogShelfProduct(item: CatalogProductSummary): Product {
-  if (item.isCatalogStandard !== true || !ProductCategorySchema.safeParse(item.category).success) {
+  const category = ProductCategorySchema.safeParse(item.category);
+  if (item.isCatalogStandard !== true || !category.success) {
     throw new Error('Choose a catalog product');
   }
   return {
     id: item.productId,
     brand: item.brand,
     name: item.name,
-    category: item.category as ProductCategory,
+    category: category.data,
     keyActives: [],
     isCatalogStandard: true,
   };

@@ -77,8 +77,10 @@ export function AccountSettingsShell({
               disabled={deleting}
               onPress={onDelete}
             >
-              <Text style={styles.destructive}>{deleting ? 'Deleting…' : presentation.deleteLabel}</Text>
-              {presentation.deleteSubtitle ? <Text style={styles.rowBody}>{presentation.deleteSubtitle}</Text> : null}
+              <View style={styles.rowCopy}>
+                <Text style={styles.destructive}>{deleting ? 'Deleting…' : presentation.deleteLabel}</Text>
+                {presentation.deleteSubtitle ? <Text style={styles.rowBody}>{presentation.deleteSubtitle}</Text> : null}
+              </View>
             </Pressable>
           ) : null}
         </GroupedSection>

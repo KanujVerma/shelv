@@ -1,4 +1,4 @@
-import { readConciergeJson } from '../concierge-operations/body.ts';
+import { readBoundedBytes, readConciergeJson } from '../concierge-operations/body.ts';
 import type { CheckinStorage, PrivateCheckinPhoto } from './types.ts';
 type Configuration = { supabaseUrl: string; serviceKey: string; fetch?: typeof globalThis.fetch };
 /** Server-only Storage I/O. Caller must obtain the descriptor using a freshly guarded JWT RPC first. */
@@ -13,12 +13,8 @@ export function createCheckinStorage(config: Configuration): CheckinStorage {
     redirect:'error',credentials:'omit',cache:'no-store',signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000) });
   const url = (route: string) => new URL(`/storage/v1/${route}`,base).href;
   async function boundedBytes(response: Response): Promise<Uint8Array<ArrayBuffer>> {
-    if (!response.body) throw new Error('storage_unavailable');
-    const reader = response.body.getReader(), chunks:Uint8Array[]=[]; let size=0;
-    try { while (true) { const {done,value}=await reader.read(); if(done)break; size+=value.length;
-      if(size>5*1024*1024){await reader.cancel();throw new Error('storage_unavailable');} chunks.push(value); }
-    } finally {reader.releaseLock();}
-    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return bytes;
+    try { return (await readBoundedBytes(response.body, 5*1024*1024)) as Uint8Array<ArrayBuffer>; }
+    catch { throw new Error('storage_unavailable'); }
   }
   return {
     origin:base.origin,
@@ -28,8 +24,9 @@ export function createCheckinStorage(config: Configuration): CheckinStorage {
         const response=await send(url(`object/${path(photo)}`),{...init,headers,method:'POST',body});
         if(response.ok){await response.body?.cancel();return 'uploaded';}
         if(response.status===409){await response.body?.cancel();return 'exists';}
-        const value=await readConciergeJson(response.body,16384) as Record<string,unknown>;
-        if(response.status===400 && (value.error==='Duplicate'||value.code==='Duplicate'||value.statusCode==='409')) return 'exists';
+        const raw = await readConciergeJson(response.body, 16384);
+        const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
+        if (response.status === 400 && value && (value.error === 'Duplicate' || value.code === 'Duplicate' || value.statusCode === '409')) return 'exists';
         throw new Error();
       }catch{throw new Error('storage_unavailable');}
     },
@@ -46,9 +43,10 @@ export function createCheckinStorage(config: Configuration): CheckinStorage {
         const init=options(signal),headers=new Headers(init.headers);headers.set('content-type','application/json');
         const response=await send(url(`object/sign/${path(photo)}`),{...init,headers,method:'POST',body:JSON.stringify({expiresIn})});
         if(!response.ok){await response.body?.cancel();throw new Error();}
-        const value=await readConciergeJson(response.body,16384) as {signedURL?:unknown};
-        if(typeof value.signedURL!=='string'||!value.signedURL.startsWith('/object/sign/'))throw new Error();
-        return new URL(`/storage/v1${value.signedURL}`,base).href;
+        const raw = await readConciergeJson(response.body, 16384);
+        const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as { signedURL?: unknown } : null;
+        if (!value || typeof value.signedURL !== 'string' || !value.signedURL.startsWith('/object/sign/')) throw new Error();
+        return new URL(`/storage/v1${value.signedURL}`, base).href;
       }catch{throw new Error('storage_unavailable');}
     },
   };

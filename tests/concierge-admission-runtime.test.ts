@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-const implementation=await import('../supabase/functions/concierge-admission/runtime.ts').catch(()=>null);
+const implementation=await import('../supabase/functions/concierge-admission/runtime.ts');
 const id='10000000-0000-4000-8000-000000000001',requestId='10000000-0000-4000-8000-000000000002';
 test('admission transport keeps administrative authority server-only and uses no invitation API',async()=>{
  assert.ok(implementation,'Native admission transport exists');const calls:{url:string;headers:Headers;body:unknown}[]=[];

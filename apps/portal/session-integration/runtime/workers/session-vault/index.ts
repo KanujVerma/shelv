@@ -14,6 +14,8 @@ type Env = Omit<VaultBindings, 'ADVISOR_SESSIONS' | 'SESSION_IDLE_SECONDS' | 'SE
     SESSION_ABSOLUTE_SECONDS: string;
     SESSION_FLOW_SECONDS: string;
     CLIENT_SHARED_SESSIONS?: string;
+    CLIENT_REMEMBER_IDLE_SECONDS?: string;
+    CLIENT_REMEMBER_ABSOLUTE_SECONDS?: string;
     ADVISOR_SHARED_SESSIONS?: string;
     SUPABASE_PUBLIC_KEY?: string;
     ADVISOR_SESSION_KEYS?: string;
@@ -40,13 +42,12 @@ export class AdvisorSessionObject extends DurableObject<Env> {
     #write(record: Stored) { this.ctx.storage.sql.exec('INSERT INTO session_record(singleton,json) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET json=excluded.json', JSON.stringify(record)); }
     #store<T extends Stored>(kind: T['kind']): RecordStore<T> { return { read: () => { const r = this.#read(); demand(!r || r.kind === kind, 503, 'unavailable'); return r as T | null; }, write: r => this.#write({ ...r, audience: this.#audience } as T) }; }
     #limits() {
-        const seconds = (raw: string, min: number, max: number) => { demand(typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw), 503, 'configuration_missing'); const n = Number(raw); demand(Number.isSafeInteger(n) && n >= min && n <= max, 503, 'configuration_missing'); return n * 1000; };
+        const seconds = (raw: string | undefined, min: number, max: number) => { demand(typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw), 503, 'configuration_missing'); const n = Number(raw); demand(Number.isSafeInteger(n) && n >= min && n <= max, 503, 'configuration_missing'); return n * 1000; };
         const idleMs = seconds(this.env.SESSION_IDLE_SECONDS, 60, 28800), absoluteMs = seconds(this.env.SESSION_ABSOLUTE_SECONDS, 60, 86400), flowMs = seconds(this.env.SESSION_FLOW_SECONDS, 60, 900);
         demand(idleMs <= absoluteMs, 503, 'configuration_missing');
         if (this.#audience === 'client') {
-            const config = this.env as Env & Record<string, string>;
-            const rememberedIdleMs = seconds(config.CLIENT_REMEMBER_IDLE_SECONDS, 60, 2592000);
-            const rememberedAbsoluteMs = seconds(config.CLIENT_REMEMBER_ABSOLUTE_SECONDS, 60, 2592000);
+            const rememberedIdleMs = seconds(this.env.CLIENT_REMEMBER_IDLE_SECONDS, 60, 2592000);
+            const rememberedAbsoluteMs = seconds(this.env.CLIENT_REMEMBER_ABSOLUTE_SECONDS, 60, 2592000);
             demand(rememberedIdleMs <= rememberedAbsoluteMs, 503, 'configuration_missing');
             return { now: () => Date.now(), idleMs, absoluteMs, flowMs, rememberedIdleMs, rememberedAbsoluteMs, recheckContext: true };
         }
@@ -85,12 +86,15 @@ export class AdvisorSessionObject extends DurableObject<Env> {
         this.#write({ ...r, audience: this.#audience, minute, counts, daily });
         return { allowed: counts[scope] <= { bootstrap: 20, otp: 3, auth: 10, walkthrough: 60 }[scope] && daily[scope] <= { bootstrap: 200, otp: 20, auth: 100, walkthrough: 1000 }[scope] };
     }
+    #sessionExpiresAt(r: SessionRecord, limits: ReturnType<AdvisorSessionObject['#limits']>) {
+        return Math.min(r.lastActive + (r.idleMs ?? (r.remembered ? limits.rememberedIdleMs ?? limits.idleMs : limits.idleMs)), r.absoluteAt);
+    }
     async #schedule() {
         const r = this.#read();
         if (!r)
             return;
         const limits = this.#limits();
-        const expires = r.kind === 'session' ? (r.status === 'revoked' ? Math.max(r.absoluteAt, r.createdAt + limits.flowMs) : Math.min(r.lastActive + (r.idleMs ?? (r.remembered ? limits.rememberedIdleMs ?? limits.idleMs : limits.idleMs)), r.absoluteAt))
+        const expires = r.kind === 'session' ? (r.status === 'revoked' ? Math.max(r.absoluteAt, r.createdAt + limits.flowMs) : this.#sessionExpiresAt(r, limits))
             : r.kind === 'flow' && r.revocationPending && Date.now() >= r.expiresAt ? Math.min(Date.now() + 60000, r.cleanupAt ?? Infinity)
             : r.kind === 'flow' && r.status === 'failed' && r.payload && r.cleanupAt ? r.cleanupAt : r.expiresAt;
         await this.ctx.storage.setAlarm(Math.max(Date.now() + 1, expires));
@@ -112,7 +116,7 @@ export class AdvisorSessionObject extends DurableObject<Env> {
             const stored = this.#read();
             demand(!stored || ((stored as SessionRecord | FlowRecord).audience ?? 'advisor') === audience, 403, 'forbidden');
             this.#audience = audience;
-            if (audience === 'client') demand((this.env as Env & Record<string,string>).CLIENT_SHARED_SESSIONS === 'true',503,'configuration_missing');
+            if (audience === 'client') demand(this.env.CLIENT_SHARED_SESSIONS === 'true',503,'configuration_missing');
             this.#limits();
             const auth = this.#auth();
             let value: unknown;
@@ -176,7 +180,7 @@ export class AdvisorSessionObject extends DurableObject<Env> {
             // Alarm persistence yields. Recheck the durable fence after that last await, immediately before RPC egress.
             if (command.type === 'session.view' || command.type === 'session.execute' || command.type === 'session.initialize') {
                 const current = this.#read(), limits = this.#limits();
-                demand(checkpoint?.kind === 'session' && current?.kind === 'session' && current.epoch === checkpoint.epoch && current.csrf === checkpoint.csrf && current.status === 'active' && Date.now() < Math.min(current.lastActive + (current.idleMs ?? (current.remembered ? limits.rememberedIdleMs ?? limits.idleMs : limits.idleMs)), current.absoluteAt), 401, 'session_ended');
+                demand(checkpoint?.kind === 'session' && current?.kind === 'session' && current.epoch === checkpoint.epoch && current.csrf === checkpoint.csrf && current.status === 'active' && Date.now() < this.#sessionExpiresAt(current, limits), 401, 'session_ended');
             }
             if (command.type === 'flow.complete' || command.type === 'flow.upgrade') {
                 const current = this.#read();
@@ -205,7 +209,7 @@ export class AdvisorSessionObject extends DurableObject<Env> {
                 catch (error) {
                     const current = this.#read();
                     if (current?.kind !== 'flow' || current.csrf !== r.csrf) { await this.#schedule(); return; }
-                    if (current?.kind === 'flow' && current.payloadKind !== 'reference') {
+                    if (current.payloadKind !== 'reference') {
                         // An undecryptable/unconfigured unacknowledged handoff must not retain an SDK pair.
                         // No cookie was issued for it; its unreachable target also has its own absolute alarm.
                         this.#write({ ...current, status: 'failed', epoch: current.epoch + 1, payload: null, revocationPending: false });
@@ -225,7 +229,7 @@ export class AdvisorSessionObject extends DurableObject<Env> {
             return;
         }
         if (r.kind === 'session') {
-            if (r.status !== 'revoked' && now >= Math.min(r.lastActive + (r.idleMs ?? (r.remembered ? limits.rememberedIdleMs ?? limits.idleMs : limits.idleMs)), r.absoluteAt))
+            if (r.status !== 'revoked' && now >= this.#sessionExpiresAt(r, limits))
                 this.#write({ ...r, status: 'revoked', credentials: null, epoch: r.epoch + 1 });
             if (now >= Math.max(r.absoluteAt, r.createdAt + limits.flowMs)) {
                 await this.ctx.storage.deleteAll();

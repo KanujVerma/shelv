@@ -21,8 +21,8 @@ function setup() {
   };
   const admin = { rpc: async () => ({ data: null, error: null }), from: (table: string) => {
     const result = { data: tables[table], error: null };
-    const query: any = { select: () => query, eq: () => query, not: () => query,
-      maybeSingle: async () => result, then: (resolve: any) => Promise.resolve(result).then(resolve) };
+    const query = { select: () => query, eq: () => query, not: () => query,
+      maybeSingle: async () => result, then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve) };
     return query;
   } };
   const context: PersonalContextSnapshot = { version: 'personal-context-v1', ownerId: owner, revision: 2, profile: null,
@@ -51,15 +51,15 @@ test('B6 retained overlap freezes independent formula provenance without promoti
   deps.verifyCaseOwner = async () => true; deps.readAssessment = async () => null;
   deps.readSnapshot = async () => ({ snapshot, runtime: 'authoritative' }); deps.readContext = async () => context;
   deps.readHistory = async (_owner, revision) => ({ atRevision: revision, items: [], nextCursor: null });
-  let saved: any;
+  let saved: { evaluatedFacts: { routine: Array<{ category: { state: string }; formulaEvidence: unknown; provenance: Array<{ source_reference: string }> }> } } | undefined;
   deps.persist = async (_owner, _id, input, packet) => { saved = JSON.parse(JSON.stringify(input)); return { assessmentId: product, packet, replayed: false }; };
   const response = await evaluateDecisionRequest(owner, { operation: 'evaluate', requestId: product, caseId: snapshot.resolutionCaseId, snapshotId: snapshot.snapshotId }, deps);
   assert.ok(response.packet.findings.some(finding => finding.kind === 'active_overlap'));
   assert.ok(!response.packet.findings.some(finding => finding.kind === 'role_redundancy'));
-  assert.equal(saved.evaluatedFacts.routine[0].category.state, 'unknown');
-  assert.deepEqual(saved.evaluatedFacts.routine[0].formulaEvidence, { state: 'known', sourceIds: [`routine:formula:${formulaId}`] });
+  assert.equal(saved!.evaluatedFacts.routine[0].category.state, 'unknown');
+  assert.deepEqual(saved!.evaluatedFacts.routine[0].formulaEvidence, { state: 'known', sourceIds: [`routine:formula:${formulaId}`] });
   formula.source_reference = 'https://fixture.invalid/changed';
-  assert.equal(saved.evaluatedFacts.routine[0].provenance[0].source_reference, 'https://fixture.invalid/label');
+  assert.equal(saved!.evaluatedFacts.routine[0].provenance[0].source_reference, 'https://fixture.invalid/label');
 });
 
 test('B6 missing category does not bypass routine formula verification', async () => {

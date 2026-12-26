@@ -37,7 +37,6 @@ import { showsProviderBetaFeatures } from '@/src/utils/membershipPresentation';
 import { evaluateProduct } from '@/src/services/deriveClient';
 import { ProductScanResult, ProductScanVerdict, type ProductCategory } from '@/src/types/schema';
 import { resolveScanResultPresentation, resolveScanVerdictLabel } from '@/src/commerce/scanPresentation';
-import { normalizeBarcode } from '@/src/utils/barcode';
 import { useScanContextStore } from '@/src/stores/scanContextStore';
 import { getCustomerErrorMessage } from '@/src/utils/customerErrors';
 import { useShopAudience } from '@/src/commerce/useShopAudience';
@@ -54,7 +53,7 @@ import { createLiveIngredientContinuationProcessor } from '@/src/presentation/ca
 import { checkRecoveryPlan } from '@/src/presentation/check/result-sheet/evidenceRecovery';
 import { ScanResultSheet } from '@/src/components/check/result-sheet/ScanResultSheet';
 import { CheckResultPresentation } from '@/src/components/check/result-sheet/CheckResultPresentation';
-import { selectCheckContentInput, selectCurrentCheckDecision, describeCheckLinkNotice } from '@/src/presentation/check/result-sheet/composition';
+import { selectCheckContentInput, selectCurrentCheckDecision } from '@/src/presentation/check/result-sheet/composition';
 import { createCheckResultLifecycle, type CheckResultOperation, type CheckResultOrigin } from '@/src/presentation/check/result-sheet/lifecycle';
 import { contextEditorDestination } from '@/src/presentation/personal-decision/editorEntry';
 import { cameraCompanionSheet, cameraResultNeedsExistingPage } from '@/src/presentation/check/result-sheet/cameraCompanion';
@@ -76,7 +75,6 @@ import type { DecisionNextStep } from '@/src/contracts/PersonalDecision';
 import { recordFreeCheck } from '@/src/services/remote/freeContext';
 import { supabase } from '@/src/services/supabase';
 import { ProductLinkError } from '@/src/services/productLinks';
-import type { ProductLinkIntakeResult } from '@/src/contracts/ProductLinkIntake';
 import { captureCustomerFunctionClient, type CustomerFunctionClient } from '@/src/presentation/personal-decision/customerController';
 import { MissingProductContribution } from '@/src/components/check/contribution/MissingProductContribution';
 import { selectCheckContributionRecovery } from '@/src/presentation/catalog-contribution/checkRecovery';
@@ -130,8 +128,8 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
     return () => setCheckFocused(false);
   }, []));
   const [nextStepMessage, setNextStepMessage] = useState<{ snapshotId: string; contextRevision: number; text: string } | null>(null);
-  const { routine, userProducts, checkIns } = useRoutineStore();
-  const { productReactions, routineComplexity, primaryGoal, costPreference } = useOnboardingStore();
+  const { routine, userProducts } = useRoutineStore();
+  const { productReactions } = useOnboardingStore();
 
   const [confirmedProduct, setConfirmedProduct] = useState<ScannableProductInput | null>(null);
   const [scanResult, setScanResult] = useState<ProductScanResult | null>(null);
@@ -144,7 +142,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
   useEffect(() => () => searchController.dispose(), [searchController]);
   const [productLink, setProductLink] = useState('');
   const [linkNote, setLinkNote] = useState<string | null>(null);
-  const [linkIntake, setLinkIntake] = useState<Exclude<ProductLinkIntakeResult, { status: 'resolution' }> | null>(null);
   const [isSearching, setIsSearching] = useState(!targetShell);
   const [cameraSearchOpen, setCameraSearchOpen] = useState(false);
   const [cameraResumeKey, setCameraResumeKey] = useState(0);
@@ -345,7 +342,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
     searchController.releaseSelection();
     setContextualResultOpen(false);
     setFullResult(false);
-    setLinkIntake(null);
     resolutionOwnerRef.current = null;
     setResolution(null);
     setCatalogDetail(null);
@@ -367,18 +363,15 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
     ingredientFallbackRef.current = false;
   };
 
-  useEffect(() => {
-    if (!integrated || previousCheckOwnerRef.current === sessionUserId) return;
+  const resetOwnerScopedState = (options: { ownerChanged?: boolean; clearCameraAwaiting?: boolean } = {}) => {
     checkFlowRef.current?.abandon();
     invalidateResult();
     setContextualResultOpen(false);
     setFullResult(false);
-    previousCheckOwnerRef.current = sessionUserId;
+    setIsCheckingProduct(false);
     resolutionOwnerRef.current = null;
     pendingResolutionRef.current = null;
     lastResolutionRequestRef.current = null;
-    lastTypedNameRef.current = null;
-    checkMemorySaverRef.current = createCheckMemorySaver(recordFreeCheck, createCatalogRequestId);
     setCatalogDetail(null);
     setResolution(null);
     setCandidates([]);
@@ -388,37 +381,24 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
     setCaptureEvidence(null);
     setUnknownBarcode(null);
     setEvaluationError(null);
-    setPersonalFitState({ kind: 'factual_only' });
     setSearchQuery('');
-    setProductLink('');
-    setLinkNote(null);
-    setLinkIntake(null);
-    setIsCheckingProduct(false);
-    setIsSearching(false);
+    if (options.clearCameraAwaiting) setCameraAwaitingResult(false);
+    if (options.ownerChanged) {
+      previousCheckOwnerRef.current = sessionUserId;
+      lastTypedNameRef.current = null;
+      checkMemorySaverRef.current = createCheckMemorySaver(recordFreeCheck, createCatalogRequestId);
+      setPersonalFitState({ kind: 'factual_only' });
+      setProductLink('');
+      setLinkNote(null);
+      setIsSearching(false);
+    }
+  };
+  useEffect(() => {
+    if (!integrated || previousCheckOwnerRef.current === sessionUserId) return;
+    resetOwnerScopedState({ ownerChanged: true });
   }, [integrated, sessionUserId]);
   useEffect(() => {
-    if (integrated && !liveCheckOwner) {
-      checkFlowRef.current?.abandon();
-      invalidateResult();
-      setContextualResultOpen(false);
-      setFullResult(false);
-      setIsCheckingProduct(false);
-      resolutionOwnerRef.current = null;
-      pendingResolutionRef.current = null;
-      lastResolutionRequestRef.current = null;
-      setLinkIntake(null);
-      setCatalogDetail(null);
-      setResolution(null);
-      setCandidates([]);
-      setConfirmedProduct(null);
-      setScanResult(null);
-      setCaptureEvidence(null);
-      setCaptureRole(null);
-      setCameraAwaitingResult(false);
-      setUnknownBarcode(null);
-      setEvaluationError(null);
-      setSearchQuery('');
-    }
+    if (integrated && !liveCheckOwner) resetOwnerScopedState({ clearCameraAwaiting: true });
   }, [integrated, liveCheckOwner]);
 
   const renderSaveCheckAction = (caseId?: string) => {
@@ -455,7 +435,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
   const handleSearchNamePress = () => {
     searchController.releaseSelection();
     setIsCheckingProduct(false);
-    setLinkIntake(null);
     invalidateResult();
     setContextualResultOpen(false);
     setFullResult(false);
@@ -509,7 +488,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
     searchController.cancel();
     searchController.releaseSelection();
     setIsCheckingProduct(false);
-    setLinkIntake(null);
     invalidateResult();
     setContextualResultOpen(false);
     setFullResult(false);
@@ -549,7 +527,7 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
       }
       setScanResult(result);
       return result;
-    } catch (err: any) {
+    } catch (err) {
       console.warn('performEvaluation error:', err);
       isScanningLockedRef.current = false;
       setIsLocked(false);
@@ -600,7 +578,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
     setCandidates([]);
     setConfirmedProduct(null);
     setScanResult(null);
-    setLinkIntake(null);
     try {
       const client = integrated && requestOwner ? await captureCustomerFunctionClient(requestOwner, supabase, currentLiveCheckOwner, changed => {
         customerController.setOwner(changed);
@@ -754,7 +731,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
     beginIdentitySelection();
     const insideSheet = Boolean(captureRole);
     setCameraSearchOpen(false);
-    if (targetShell && captureRole && !insideSheet) setCaptureRole(null);
     if (insideSheet) setCameraAwaitingResult(true);
     void Haptics.selectionAsync().catch(() => {});
     if (preview) {
@@ -762,7 +738,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
       if (!detail) return;
       beginResult(selectedOrigin, createCatalogRequestId());
       setCatalogDetail(detail);
-      setLinkIntake(null);
       resolutionOwnerRef.current = null;
       setResolution(null);
       setScanResult(null);
@@ -802,9 +777,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
       })
       .catch((err) => {
         console.warn('Catalog item evaluation failed:', err);
-        isScanningLockedRef.current = false;
-        setIsLocked(false);
-        setEvaluationError(getCustomerErrorMessage('scan'));
       });
   };
 
@@ -849,7 +821,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
     abandonProductLink();
     setContextualResultOpen(false);
     setFullResult(false);
-    setLinkIntake(null);
     resolutionOwnerRef.current = null;
     setConfirmedProduct(null);
     setCatalogDetail(null);
@@ -930,9 +901,7 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
         verdict: scanResult.verdict,
         reason: scanResult.verdictSummary,
         scannedProductName: scanResult.productName,
-        scannedBrand: scanResult.brand,
         scannedVerdict: scanResult.verdict,
-        scannedReason: scanResult.verdictSummary,
       },
     });
   };
@@ -1016,7 +985,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
   const contextualRecovery = selectCheckContributionRecovery({ targetShell, ownerId: liveCheckOwner,
     caseId: resolution?.caseId ?? null, reason: recoveryReason, observedBarcode: unknownBarcode,
     observedName: lastTypedNameRef.current });
-  const linkNotice = linkIntake ? describeCheckLinkNotice(linkIntake) : null;
   const openCameraSearch = () => {
     Keyboard.dismiss();
     searchController.releaseSelection();
@@ -1028,7 +996,7 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
     setDetectionPaused(true);
   };
   const recoveryPlan = checkRecoveryPlan({ loading: isCheckingProduct, error: evaluationError,
-    resolution, unknownBarcode, hasPhotos: Boolean(captureEvidence?.localPhotos.length), hasCatalogIdentity: Boolean(catalogDetail), enteredName: Boolean(lastTypedNameRef.current), linkNeedsDetails: Boolean(linkNotice) });
+    resolution, unknownBarcode, hasPhotos: Boolean(captureEvidence?.localPhotos.length), hasCatalogIdentity: Boolean(catalogDetail), enteredName: Boolean(lastTypedNameRef.current) });
   const requestedModel = resolution?.truthSnapshot ? buildScanResultSheet({ kind: 'snapshot', snapshot: resolution.truthSnapshot,
     resolverResult: resolution, ownerId: liveCheckOwner }) : null;
   const isIngredientChild = Boolean(resolution && 'attemptRevision' in resolution && resolution.attemptRevision === 2);
@@ -1050,13 +1018,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
   </View>;
   const renderResultExtras = () => <>
     {preview && lastTypedNameRef.current && !sharedResultInput && <Text style={styles.entryBody}>A name alone cannot verify the category or support ingredient findings or Personal Fit.</Text>}
-    {linkNotice && <View style={styles.cameraFrameContainer}>
-      <Text accessibilityRole="header" style={styles.entryTitle}>{linkNotice.title}</Text>
-      <Text style={styles.entryBody}>{linkNotice.detail}</Text>
-      {linkNotice.source && <Pressable accessibilityRole="link" accessibilityLabel="View product link source" style={styles.sourceLink}
-        onPress={() => void Linking.openURL(linkNotice.source!).catch(() => {})}><Text style={styles.sourceLinkText}>View source</Text></Pressable>}
-
-    </View>}
     {!sharedResultInput && !isCheckingProduct && !evaluationError && !unknownBarcode && (resolution || captureEvidence) &&
       <Text style={styles.entryBody}>{captureEvidence?.localPhotos.length ? 'We could not identify this product from the photos yet. Personal Fit cannot be assessed from this evidence.'
           : 'Product identity is not confirmed. Personal Fit cannot be assessed from this evidence.'}</Text>}
@@ -1411,12 +1372,10 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
     const fit = describeCheckProductFit(resolution?.state ?? 'identified_formula_unverified');
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        {targetShell ? <RootShellHeader title="Check" /> : (
-          <View style={styles.header}>
-            <Text style={styles.screenTitle}>Check a Product</Text>
-            <AccountSettingsButton />
-          </View>
-        )}
+        <View style={styles.header}>
+          <Text style={styles.screenTitle}>Check a Product</Text>
+          <AccountSettingsButton />
+        </View>
         <ScrollView ref={resultScroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 120 }]}>
           <>
           <View style={styles.verdictCard}>
@@ -1477,7 +1436,6 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
   }
 
   if (resolution && !catalogDetail) {
-    const fit = describeCheckProductFit(resolution.state);
     const identityMessage = resolution.state === 'insufficient_evidence' && captureEvidence?.localPhotos.length
       ? 'We could not identify this product from the photos yet.'
       : 'Product identity is not confirmed.';
@@ -1485,12 +1443,9 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
       `${resolution.caseId}:${index}` === captureEvidence?.review.selectedCandidateId);
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        {targetShell && <RootShellHeader title="Check" />}
         <ScrollView contentContainerStyle={[styles.entryContent, { paddingBottom: insets.bottom + spacing.xl }]}>
-        {!targetShell && <Text style={styles.screenTitle}>Check a Product</Text>}
-        <Text style={{ color: colors.inkMuted, marginVertical: spacing.md }}>{integrated
-          ? `${identityMessage} Personal Fit cannot be assessed from this evidence.`
-          : fit.message}</Text>
+        <Text style={styles.screenTitle}>Check a Product</Text>
+        <Text style={{ color: colors.inkMuted, marginVertical: spacing.md }}>{`${identityMessage} Personal Fit cannot be assessed from this evidence.`}</Text>
         {selectedCandidate?.brand && selectedCandidate.name && <Text style={{ color: colors.inkMuted, marginBottom: spacing.md }}>You selected {selectedCandidate.brand} {selectedCandidate.name} as a possible match. Product and formula details still need confirmation.</Text>}
         {!integrated && resolution.requiresFounderReview && <Text style={{ color: colors.inkMuted, marginBottom: spacing.md }}>This check is saved for founder review.</Text>}
         {candidates.map((candidate, index) => (
@@ -1530,26 +1485,23 @@ export default function CheckProductScreen({ productEventSink }: { productEventS
   if (isSearching) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        {targetShell ? <RootShellHeader title="Check" /> : (
-          <View style={styles.header}>
-            <Text style={styles.screenTitle}>Check a Product</Text>
-            <AccountSettingsButton />
-          </View>
-        )}
+        <View style={styles.header}>
+          <Text style={styles.screenTitle}>Check a Product</Text>
+          <AccountSettingsButton />
+        </View>
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]} keyboardShouldPersistTaps="handled">
-          {!targetShell && <Text style={styles.subtitle}>Search by product name. A barcode is optional.</Text>}
+          <Text style={styles.subtitle}>Search by product name. A barcode is optional.</Text>
           <CatalogProductSearch
             controller={searchController}
-            label={targetShell ? 'Search by name' : 'Search products'}
+            label="Search products"
             actionLabel="Check"
-            search={preview ? searchPreviewCatalog : undefined}
             onSelect={(item) => { abandonProductLink(); handleSelectSearchResult(item); }}
             onQueryChange={(value) => { setSearchQuery(value); if (integrated) abandonProductLink(); }}
             keepFocusAfterSelect={false}
-            errorCopy={targetShell ? 'Search is unavailable right now.' : 'Search is unavailable right now. You can still request founder review.'}
+            errorCopy="Search is unavailable right now. You can still request founder review."
             emptyCopy="No products found"
           />
-          <Button label={targetShell ? 'Open camera' : 'Use barcode camera'} variant="outline" size="medium" onPress={() => { if (targetShell) openCapture('barcode'); else { setIsSearching(false); handleRetryScan(); } }} style={{ marginTop: spacing.lg }} />
+          <Button label="Use barcode camera" variant="outline" size="medium" onPress={() => { setIsSearching(false); handleRetryScan(); }} style={{ marginTop: spacing.lg }} />
         </ScrollView>
       </View>
     );
@@ -1802,17 +1754,10 @@ const styles = StyleSheet.create({
     fontWeight: typography.weights.semibold,
     color: colors.brand,
   },
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   scrollContent: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
   },
-  resultSectionSpacing: { marginBottom: spacing.lg },
   entryContent: {
     paddingHorizontal: layout.gutter,
     paddingTop: spacing.xxl,
@@ -2031,114 +1976,6 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     textAlign: 'center',
   },
-  confirmationContent: {
-    flex: 1,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    alignItems: 'center',
-  },
-  confirmCard: {
-    width: '100%',
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.card,
-  },
-  confirmIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: radii.full,
-    backgroundColor: colors.brandLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  confirmQuestion: {
-    fontSize: typography.sizes.bodyLarge,
-    fontWeight: typography.weights.bold,
-    color: colors.ink,
-    textAlign: 'center',
-    marginBottom: spacing.md,
-  },
-  identifiedBox: {
-    width: '100%',
-    backgroundColor: colors.canvas,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    alignItems: 'center',
-    marginBottom: spacing.sm,
-  },
-  identifiedBrand: {
-    fontSize: typography.sizes.caption,
-    color: colors.brand,
-    fontWeight: typography.weights.bold,
-    letterSpacing: 0.5,
-  },
-  identifiedName: {
-    fontSize: typography.sizes.bodyRegular,
-    fontWeight: typography.weights.semibold,
-    color: colors.ink,
-    textAlign: 'center',
-    marginTop: 2,
-  },
-  identifiedActives: {
-    fontSize: typography.sizes.caption,
-    color: colors.inkMuted,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  searchContainer: {
-    flex: 1,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    height: 48,
-    gap: spacing.xs,
-    marginBottom: spacing.md,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: typography.sizes.bodyRegular,
-    color: colors.ink,
-  },
-  catalogHeading: {
-    fontSize: typography.sizes.micro,
-    fontWeight: typography.weights.bold,
-    letterSpacing: 0.8,
-    color: colors.inkMuted,
-    marginBottom: spacing.xs,
-  },
-  catalogList: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-  },
-  searchEmpty: {
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  searchEmptyTitle: {
-    fontSize: typography.sizes.bodyRegular,
-    fontWeight: typography.weights.semibold,
-    color: colors.ink,
-  },
-  searchEmptyText: {
-    fontSize: typography.sizes.caption,
-    color: colors.inkMuted,
-  },
   catalogItemRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2146,12 +1983,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle,
     minHeight: 56,
-  },
-  catalogItemBrand: {
-    fontSize: typography.sizes.micro,
-    color: colors.brand,
-    fontWeight: typography.weights.bold,
-    letterSpacing: 0.5,
   },
   catalogItemName: {
     fontSize: typography.sizes.bodyRegular,
@@ -2166,10 +1997,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
     position: 'relative',
   },
-  previewProductHeading: { marginBottom: spacing.lg },
-  previewFactRow: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.xs },
-  previewFactType: { color: colors.ink, fontSize: typography.sizes.bodyRegular, fontWeight: typography.weights.semibold, textTransform: 'capitalize' },
-  previewFactText: { color: colors.inkMuted, fontSize: typography.sizes.bodyRegular, lineHeight: typography.lineHeights.bodyRegular },
   sourceLink: { minHeight: layout.minTouchTarget, alignSelf: 'flex-start', justifyContent: 'center', marginTop: spacing.xs },
   sourceLinkText: { color: colors.brand, fontSize: typography.sizes.bodyRegular, fontWeight: typography.weights.semibold },
   torchButton: {

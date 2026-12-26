@@ -12,42 +12,55 @@ const RESOLUTION_STATES = new Set([
   'formula_only','insufficient_evidence',
 ]);
 
-function catalogClient(client?: any): any {
+type CatalogClient = {
+  functions: {
+    invoke: (
+      name: string,
+      options: { body: Record<string, unknown>; headers?: Record<string, string> },
+    ) => Promise<{ data: unknown; error: unknown }>;
+  };
+};
+
+function catalogClient(client?: CatalogClient): CatalogClient {
   const selected = client || supabase;
   if (!selected) throw new Error('Product catalog is unavailable');
   return selected;
 }
-function validSummary(value: any): value is CatalogProductSummary {
-  return Boolean(value && typeof value === 'object' && UUID.test(value.productId)
-    && typeof value.brand === 'string' && value.brand.trim()
-    && typeof value.name === 'string' && value.name.trim()
-    && ProductCategorySchema.safeParse(value.category).success
-    && value.isCatalogStandard === true
-    && Number.isInteger(value.variantCount) && value.variantCount >= 0
-    && FORMULA_STATES.has(value.formulaState)
-    && (value.imageUrl === null || (typeof value.imageUrl === 'string' && value.imageUrl.startsWith('https://'))));
+function validSummary(value: unknown): value is CatalogProductSummary {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return Boolean(typeof row.productId === 'string' && UUID.test(row.productId)
+    && typeof row.brand === 'string' && row.brand.trim()
+    && typeof row.name === 'string' && row.name.trim()
+    && ProductCategorySchema.safeParse(row.category).success
+    && row.isCatalogStandard === true
+    && Number.isInteger(row.variantCount) && (row.variantCount as number) >= 0
+    && typeof row.formulaState === 'string' && FORMULA_STATES.has(row.formulaState)
+    && (row.imageUrl === null || (typeof row.imageUrl === 'string' && row.imageUrl.startsWith('https://'))));
 }
 
-export async function searchCatalogProducts(query: string, client?: any): Promise<CatalogProductSummary[]> {
+export async function searchCatalogProducts(query: string, client?: CatalogClient): Promise<CatalogProductSummary[]> {
   const cleaned = query.trim().replace(/\s+/g, ' ');
   if (cleaned.length < 2) return [];
   if (cleaned.length > 80) throw new Error('Product search query is too long');
   const { data, error } = await catalogClient(client).functions.invoke('catalog-products', {
     body: { operation: 'search', query: cleaned, limit: 10 },
   });
-  if (error || !Array.isArray(data?.items) || data.items.length > 20 || !data.items.every(validSummary)) {
+  const payload = data && typeof data === 'object' ? data as { items?: unknown } : null;
+  if (error || !Array.isArray(payload?.items) || payload.items.length > 20 || !payload.items.every(validSummary)) {
     throw new Error('Product search is unavailable');
   }
-  return data.items;
+  return payload.items;
 }
 
-export async function getCatalogProductDetail(productId: string, client?: any): Promise<CatalogProductDetail> {
+export async function getCatalogProductDetail(productId: string, client?: CatalogClient): Promise<CatalogProductDetail> {
   if (!UUID.test(productId)) throw new Error('Invalid product identity');
   const { data, error } = await catalogClient(client).functions.invoke('catalog-products', {
     body: { operation: 'detail', productId },
   });
-  if (error || !validSummary(data?.product)) throw new Error('Product detail is unavailable');
-  const product = data.product as CatalogProductDetail;
+  const payload = data && typeof data === 'object' ? data as { product?: unknown } : null;
+  if (error || !validSummary(payload?.product)) throw new Error('Product detail is unavailable');
+  const product = payload.product as CatalogProductDetail;
   if (product.productId !== productId || !Array.isArray(product.variants)
     || product.variants.length > 30 || typeof product.observedAt !== 'string') {
     throw new Error('Product detail is unavailable');
@@ -64,15 +77,16 @@ export async function getCatalogProductDetail(productId: string, client?: any): 
 
 export async function resolveCatalogIdentity(
   input: ResolveProductIdentityInput | ContinueProductIngredientsInput,
-  client?: any,
+  client?: CatalogClient,
 ): Promise<ProductResolutionResult> {
   if (!UUID.test(input.requestId) || ('consumer' in input ? input.consumer !== 'scan' && input.consumer !== 'shelf'
     : !UUID.test(input.rootCaseId) || !UUID.test(input.parentSnapshotId))) {
     throw new Error('Invalid product resolution request');
   }
-  const { data, error } = await catalogClient(client).functions.invoke('resolve-product-identity', {
-    body: input,
+  const { data: rawData, error } = await catalogClient(client).functions.invoke('resolve-product-identity', {
+    body: input as unknown as Record<string, unknown>,
   });
+  const data = rawData && typeof rawData === 'object' ? rawData as Record<string, unknown> : null;
   if (!error && data?.kind === 'ingredient_panel_attempt') {
     const hasPanel = 'consumer' in input ? input.consumer === 'scan' && input.evidencePhotos?.some(photo => photo.role === 'ingredients')
       : input.evidencePhoto?.role === 'ingredients';
@@ -82,22 +96,24 @@ export async function resolveCatalogIdentity(
       ...('rootCaseId' in input ? { rootCaseId: input.rootCaseId, parentSnapshotId: input.parentSnapshotId } : {}),
     }));
   }
-  if (error || !data || !RESOLUTION_STATES.has(data.state)
+  const product = data?.product && typeof data.product === 'object' ? data.product as Record<string, unknown> : null;
+  if (error || !data || typeof data.state !== 'string' || !RESOLUTION_STATES.has(data.state)
     || typeof data.caseId !== 'string' || !Array.isArray(data.candidates)
-    || (data.product && !UUID.test(data.product.productId))) {
+    || (data.product && (!product || typeof product.productId !== 'string' || !UUID.test(product.productId)))) {
     throw new Error('Product identity could not be confirmed');
   }
   if (data.truthSnapshot !== undefined) {
     const snapshot = parseProductTruthSnapshot(data.truthSnapshot);
+    const formula = data.formula && typeof data.formula === 'object' ? data.formula as Record<string, unknown> : null;
     if (snapshot.resolutionCaseId !== data.caseId || snapshot.state !== data.state
-      || (snapshot.product?.productId ?? null) !== (data.product?.productId ?? null)
-      || (snapshot.product?.variantId ?? null) !== (data.product?.variantId ?? null)
-      || (data.formula && data.formula.formulaVersionId !== snapshot.formula?.formulaVersionId)) {
+      || (snapshot.product?.productId ?? null) !== (product?.productId ?? null)
+      || (snapshot.product?.variantId ?? null) !== (product?.variantId ?? null)
+      || (formula && formula.formulaVersionId !== snapshot.formula?.formulaVersionId)) {
       throw new Error('Product identity could not be confirmed');
     }
     data.truthSnapshot = snapshot;
   }
-  return data as ProductResolutionResult;
+  return data as unknown as ProductResolutionResult;
 }
 
 /** Stable per-attempt UUID; callers may retain it for a response-loss retry. */
@@ -110,7 +126,7 @@ export function createCatalogRequestId(): string {
 }
 
 /** Same-root child snapshot only; a photo alone does not verify a formula. */
-export async function continueCatalogIngredients(input: ContinueProductIngredientsInput, client?: any): Promise<ContinueProductIngredientsResult> {
+export async function continueCatalogIngredients(input: ContinueProductIngredientsInput, client?: CatalogClient): Promise<ContinueProductIngredientsResult> {
   const result = await resolveCatalogIdentity(input, client) as ContinueProductIngredientsResult;
   if (result.attemptId !== input.rootCaseId || result.attemptRevision !== 2 || result.parentSnapshotId !== input.parentSnapshotId
     || !result.truthSnapshot || result.caseId === input.rootCaseId) throw new Error('Ingredient continuation could not be confirmed');

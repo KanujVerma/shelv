@@ -9,7 +9,7 @@ import { cameraCompanionSheet, cameraResultNeedsExistingPage } from '../src/pres
 
 const scanId = '11111111-1111-4111-8111-111111111111';
 const base = { awaiting: true, checking: false, ownerId: 'owner-1', scanId, error: null, resolution: null, catalogProduct: null };
-const unbound = { caseId: unresolvedProductTruth.resolutionCaseId, state: 'insufficient_evidence', candidates: [], nextAction: 'manual_review', requiresFounderReview: false } as ProductResolutionResult;
+const unbound: ProductResolutionResult = { caseId: unresolvedProductTruth.resolutionCaseId, state: 'insufficient_evidence', candidates: [], nextAction: 'manual_review', requiresFounderReview: false };
 
 test('the camera sheet loads, binds a snapshot, and refuses an unbound finished result', () => {
   assert.equal(cameraCompanionSheet({ ...base, awaiting: false })?.kind, undefined);

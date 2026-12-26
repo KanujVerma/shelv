@@ -41,6 +41,13 @@ export function evaluateTintCompatibility(
   }
 
   const memberPigmentation = profile?.pigmentationFamily;
+  // Relevant signal: PIH tendency (never pigmentation depth alone)
+  const ironBenefit = Boolean(
+    productTint.ironOxides && (
+      profile?.pihTendency?.value === 'sometimes' ||
+      profile?.pihTendency?.value === 'often'
+    )
+  );
 
   // Unconfirmed or missing phenotype cannot claim certainty
   if (!memberPigmentation || memberPigmentation.value === 'unknown' || !memberPigmentation.userConfirmed) {
@@ -48,12 +55,7 @@ export function evaluateTintCompatibility(
       status: 'needs_confirmation',
       rationale: 'Member skin-tone family is not yet confirmed. Member confirmation required before verifying shade match.',
       requiresConfirmation: true,
-      ironOxideBenefitIdentified: Boolean(
-        productTint.ironOxides && (
-          profile?.pihTendency?.value === 'sometimes' ||
-          profile?.pihTendency?.value === 'often'
-        )
-      ),
+      ironOxideBenefitIdentified: ironBenefit,
     };
   }
 
@@ -62,14 +64,6 @@ export function evaluateTintCompatibility(
 
   const memberIndex = PIGMENTATION_ORDER.indexOf(memberVal);
   const productIndex = PIGMENTATION_ORDER.indexOf(productVal);
-
-  // Relevant signal: PIH tendency (never pigmentation depth alone)
-  const ironBenefit = Boolean(
-    productTint.ironOxides && (
-      profile?.pihTendency?.value === 'sometimes' ||
-      profile?.pihTendency?.value === 'often'
-    )
-  );
 
   // Exact shade family match
   if (memberVal === productVal) {
@@ -91,8 +85,17 @@ export function evaluateTintCompatibility(
     };
   }
 
+  if (productVal === 'unknown' || productIndex === -1) {
+    return {
+      status: 'needs_confirmation',
+      rationale: 'Product shade family is not confirmed. Confirm the shade before relying on a match.',
+      requiresConfirmation: true,
+      ironOxideBenefitIdentified: ironBenefit,
+    };
+  }
+
   // Adjacent shade family match
-  if (memberIndex !== -1 && productIndex !== -1 && Math.abs(memberIndex - productIndex) === 1) {
+  if (memberIndex !== -1 && Math.abs(memberIndex - productIndex) === 1) {
     return {
       status: 'possible_match',
       rationale: `Product shade (${productVal.replace('_', ' ')}) is adjacent to member's confirmed depth (${memberVal.replace('_', ' ')}). May sheer out cleanly.`,

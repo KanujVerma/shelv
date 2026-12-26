@@ -6,11 +6,10 @@ import {
   ScrollView,
   TouchableOpacity,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { colors, typography, spacing, radii, shadows } from '@/src/constants/theme';
 import { useOnboardingStore } from '@/src/stores/onboardingStore';
-import { useRoutineStore } from '@/src/stores/routineStore';
 import { GoalLabels } from '@/src/types/schema';
 import {
   submitOnboarding,
@@ -25,14 +24,12 @@ import { useBootstrapStore } from '@/src/stores/bootstrapStore';
 import { GroupedSection } from '@/src/components/ui/GroupedSection';
 import { Icon } from '@/src/components/ui/Icon';
 import { Badge } from '@/src/components/ui/Badge';
-import { InfoBanner } from '@/src/components/ui/InfoBanner';
 import { StickyActionFooter } from '@/src/components/ui/StickyActionFooter';
 import { analytics } from '@/src/services/analytics';
 import { config } from '@/src/constants/config';
 import { publicEnvironment } from '@/src/config/environment';
 import { usesFreeExternalBetaPresentation } from '@/src/utils/membershipPresentation';
 import { PhotoUploadError } from '@/src/services/onboardingPhotoUpload';
-import type { OnboardingPayload } from '@/src/domain/types';
 
 export default function SummaryScreen() {
   const router = useRouter();
@@ -96,9 +93,8 @@ export default function SummaryScreen() {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } catch {}
 
-      // Navigate to main application
       router.replace('/(tabs)');
-    } catch (e: any) {
+    } catch (e) {
       console.warn('Onboarding submission failed:', e instanceof PhotoUploadError ? e.code : 'pipeline_error');
       setError("We couldn't finish this step. Please try again.");
     } finally {
@@ -110,7 +106,7 @@ export default function SummaryScreen() {
   const renderAuditRow = (
     label: string,
     value: string,
-    editRoute: string
+    editRoute: Href
   ) => (
     <View style={styles.auditRow}>
       <View style={styles.auditInfo}>
@@ -118,7 +114,7 @@ export default function SummaryScreen() {
         <Text style={styles.auditValue}>{value}</Text>
       </View>
       <TouchableOpacity
-        onPress={() => router.push(editRoute as any)}
+        onPress={() => router.push(editRoute)}
         style={styles.editButton}
         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         accessibilityLabel={`Edit ${label}`}
@@ -211,6 +207,8 @@ export default function SummaryScreen() {
               ? 'Comfortable'
               : onboarding.middayFeel === 'oily_shiny'
               ? 'Oily all over'
+              : onboarding.middayFeel === 'unsure'
+              ? 'Not really sure'
               : 'Normal / combination',
             '/(onboarding)/5-behavior'
           )}

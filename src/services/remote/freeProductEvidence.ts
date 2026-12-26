@@ -32,18 +32,26 @@ async function isDailyLimit(error: unknown): Promise<boolean> {
   }
 }
 
+function isValidUploadTarget(target: unknown, input: PrepareFreeProductEvidenceInput): target is FreeProductEvidenceUpload {
+  if (!target || typeof target !== 'object' || Array.isArray(target)) return false;
+  const candidate = target as FreeProductEvidenceUpload;
+  return candidate.bucket === 'customer-product-evidence'
+    && typeof candidate.storagePath === 'string' && candidate.storagePath.length > 0
+    && candidate.role === input.role
+    && candidate.mimeType === input.mimeType
+    && candidate.maxBytes === 10 * 1024 * 1024;
+}
+
 export async function prepareFreeProductEvidence(input: PrepareFreeProductEvidenceInput,
   client: PhotoClient | null = supabase as PhotoClient | null): Promise<FreeProductEvidenceUpload> {
   if (!client) throw new Error('Supabase client is not configured');
   const { data, error } = await client.functions.invoke('prepare-free-product-evidence', { body: input });
   if (await isDailyLimit(error)) throw new FreeProductEvidenceDailyLimitError();
   if (error || !data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Photo upload is unavailable');
-  const target = data as FreeProductEvidenceUpload;
-  if (target.bucket !== 'customer-product-evidence' || typeof target.storagePath !== 'string'
-    || target.role !== input.role || target.mimeType !== input.mimeType || target.maxBytes !== 10 * 1024 * 1024) {
+  if (!isValidUploadTarget(data, input)) {
     throw new Error('Invalid photo upload target');
   }
-  return target;
+  return data;
 }
 
 export interface FreeProductEvidenceStatus {
@@ -63,9 +71,7 @@ export async function readFreeProductEvidenceStatus(input: PrepareFreeProductEvi
   if (error || !data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Photo status is unavailable');
   const status = data as FreeProductEvidenceStatus;
   const target = status.target;
-  if (typeof status.uploaded !== 'boolean' || !target || typeof target !== 'object' || Array.isArray(target)
-    || target.bucket !== 'customer-product-evidence' || typeof target.storagePath !== 'string' || !target.storagePath
-    || target.role !== input.role || target.mimeType !== input.mimeType || target.maxBytes !== 10 * 1024 * 1024
+  if (typeof status.uploaded !== 'boolean' || !isValidUploadTarget(target, input)
     || (status.uploaded ? !Number.isSafeInteger(status.objectBytes) || status.objectBytes! <= 0 || status.objectBytes! > target.maxBytes : status.objectBytes !== null)) {
     throw new Error('Photo status is unavailable');
   }

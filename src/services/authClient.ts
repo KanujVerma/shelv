@@ -341,6 +341,11 @@ export async function verifyEmailOtp(
   }
 }
 
+const errorName = (err: unknown): string | undefined =>
+  err && typeof err === 'object' && 'name' in err && typeof err.name === 'string'
+    ? err.name
+    : undefined;
+
 export async function createPasswordAccount(
   input: PasswordSignUpInput
 ): Promise<PasswordAuthResult> {
@@ -420,8 +425,8 @@ export async function createPasswordAccount(
       success: true,
       userId,
     };
-  } catch (err: any) {
-    console.warn('createPasswordAccount exception:', err?.name || 'unknown_error');
+  } catch (err) {
+    console.warn('createPasswordAccount exception:', errorName(err) || 'unknown_error');
     return {
       success: false,
       error: getCustomerErrorMessage('auth_signup'),
@@ -475,8 +480,8 @@ export async function signInWithPassword(
       success: true,
       userId,
     };
-  } catch (err: any) {
-    console.warn('signInWithPassword exception:', err?.name || 'unknown_error');
+  } catch (err) {
+    console.warn('signInWithPassword exception:', errorName(err) || 'unknown_error');
     return {
       success: false,
       error: getCustomerErrorMessage('auth_password_signin'),
@@ -500,8 +505,8 @@ export async function getCurrentSession(): Promise<{ userId: string | null; emai
     const userId = projectAuthenticatedSession(user);
     const email = user.email || null;
     return { userId, email };
-  } catch (err: any) {
-    console.warn('getCurrentSession exception:', err?.name || 'unknown_error');
+  } catch (err) {
+    console.warn('getCurrentSession exception:', errorName(err) || 'unknown_error');
     resetCustomerSessionData();
     return { userId: null, email: null };
   }
@@ -514,7 +519,7 @@ export async function getCurrentSession(): Promise<{ userId: string | null; emai
  * Fails closed on uncertainty (if verification fails, throws, or session remains active).
  */
 export async function signOutSession(): Promise<{ success: boolean; error?: string }> {
-  let signOutError: any = null;
+  let signOutError: unknown = null;
   let signOutThrew = false;
 
   try {
@@ -522,7 +527,7 @@ export async function signOutSession(): Promise<{ success: boolean; error?: stri
     if (result && result.error) {
       signOutError = result.error;
     }
-  } catch (err: any) {
+  } catch (err) {
     signOutThrew = true;
     signOutError = err;
   }
@@ -559,9 +564,9 @@ export async function signOutSession(): Promise<{ success: boolean; error?: stri
     // CASE B / E: Verification succeeded and session is confirmed absent
     resetCustomerSessionData();
     return { success: true };
-  } catch (verifyErr: any) {
+  } catch (verifyErr) {
     // CASE G: Verification threw an exception -> state unknown -> fail closed
-    console.warn('signOut verification exception:', verifyErr?.name || 'unknown');
+    console.warn('signOut verification exception:', errorName(verifyErr) || 'unknown');
     return {
       success: false,
       error: getCustomerErrorMessage('auth_signout'),
@@ -576,7 +581,7 @@ export async function signOutSession(): Promise<{ success: boolean; error?: stri
  * while preserving valid user caches across same-user token refreshes (A -> A).
  */
 export function subscribeToAuth(
-  callback?: (event: string, session: any) => void
+  callback?: (event: string, session: AuthSession | null) => void
 ): { unsubscribe: () => void } {
   const { data } = activeAdapter.onAuthStateChange((event, session) => {
     if (session?.user) {

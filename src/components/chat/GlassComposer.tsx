@@ -4,7 +4,6 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  Text,
   Image,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
@@ -45,6 +44,8 @@ export const GlassComposer: React.FC<GlassComposerProps> = ({
   const handlePickImage = async () => {
     try {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+    try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
@@ -133,7 +134,7 @@ export const GlassComposer: React.FC<GlassComposerProps> = ({
               disabled={(!text.trim() && !attachedImage) || disabled || isLoading}
               style={[
                 styles.sendButton,
-                ((!text.trim() && !attachedImage) || isLoading) && styles.sendButtonDisabled,
+                ((!text.trim() && !attachedImage) || disabled || isLoading) && styles.sendButtonDisabled,
               ]}
               accessible={true}
               accessibilityRole="button"
@@ -180,11 +181,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  removeThumbnailText: {
-    color: colors.ink,
-    fontSize: 12,
-    fontWeight: typography.weights.bold,
-  },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -201,9 +197,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.full,
-  },
-  cameraIcon: {
-    fontSize: 20,
   },
   input: {
     flex: 1,
@@ -224,10 +217,5 @@ const styles = StyleSheet.create({
   },
   sendButtonDisabled: {
     opacity: 0.3,
-  },
-  sendIcon: {
-    color: colors.inkInverse,
-    fontSize: 20,
-    fontWeight: typography.weights.bold,
   },
 });

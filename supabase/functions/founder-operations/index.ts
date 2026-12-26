@@ -100,8 +100,35 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
   if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
     throw new FounderError("INVALID_PAYLOAD", "Request is too large", 413);
   }
+  let rawText = "";
+  if (req.body) {
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_BODY_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new FounderError("INVALID_PAYLOAD", "Request is too large", 413);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    rawText = new TextDecoder().decode(combined);
+  }
   try {
-    const value = await req.json();
+    const value = JSON.parse(rawText);
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
     return value as Record<string, unknown>;
   } catch {

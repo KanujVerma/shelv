@@ -37,3 +37,13 @@ export function parseSoftJudgment(value: unknown): SoftJudgmentV0 {
     throw new Error('SCHEMA_INVALID');
   }
 }
+
+export function isValidContributionDistribution(value: unknown): value is Record<Contribution, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  if (keys.join(',') !== [...CONTRIBUTIONS].sort().join(',')) return false;
+  const vals = CONTRIBUTIONS.map(label => record[label]);
+  return vals.every((v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1) &&
+    Math.abs(vals.reduce((sum, v) => sum + v, 0) - 1) <= 1e-6;
+}

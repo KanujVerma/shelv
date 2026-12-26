@@ -34,7 +34,7 @@ test('requested ingredient photo uses the exact parent and preserves identity wi
   assert.deepEqual(s.requests[0], { operation: 'continue_ingredients', requestId: 'request-2', rootCaseId: root.caseId,
     parentSnapshotId: snapshot.snapshotId, evidencePhoto: { storagePath: 'private/ingredients.jpg', role: 'ingredients' } });
   assert.equal(s.processor.resolutionFor(review), child);
-  assert.equal(child.state, 'identified_formula_unverified', 'a photo alone invents no verified formula');
+  assert.equal(s.processor.resolutionFor(review)?.state, 'identified_formula_unverified', 'a photo alone invents no verified formula');
 });
 test('response-loss retry keeps request/photo upload identity stable', async () => {
   const s = setup(); s.fail(true); await assert.rejects(s.processor.process(evidence)); s.fail(false);

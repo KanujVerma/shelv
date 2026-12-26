@@ -15,38 +15,38 @@ export function readConfig(raw) {
   if (typeof raw.publishableKey !== 'string' || raw.publishableKey.startsWith('sb_secret_')) throw new Error('Use a public publishable key only.');
   return {enabled:true,authUrl:clean('authUrl'),publishableKey:raw.publishableKey,operationsUrl:clean('operationsUrl'),paymentsUrl:clean('paymentsUrl'),checkinsUrl:clean('checkinsUrl')};
 }
+async function authenticatedFetch(endpoint, access, fetcher, publicKey, { method = 'POST', headers = {}, body, signal }) {
+  const lease = await access.acquire(); const token = lease?.token;
+  if (!token) throw new PortalError(401);
+  let response;
+  try {
+    response = await fetcher(endpoint, { method, headers: { ...headers, Authorization: `Bearer ${token}`, ...(publicKey ? { apikey: publicKey } : {}) }, body, signal, cache: 'no-store', credentials: 'omit', redirect: 'error' });
+  } catch (error) { if (error.name === 'AbortError') throw error; access.suspend?.(); throw new PortalError(503); }
+  if (!access.isCurrent(lease)) throw new PortalError(401);
+  if (response.status === 401) { await access.reject(lease); throw new PortalError(401); }
+  let data; try { data = await response.json(); } catch { throw new PortalError(503); }
+  if (!access.isCurrent(lease)) throw new PortalError(401);
+  if (!response.ok) throw new PortalError(response.status, data?.code);
+  return data;
+}
 export function createRequest(endpoint, access, fetcher = fetch, publicKey = null) {
   return async (command, {signal} = {}) => {
     if (!endpoint) throw new Error('This portal still needs its service connection.');
-    const lease = await access.acquire(); const token = lease?.token;
-    if (!token) throw new PortalError(401);
     const multipart=typeof FormData!=='undefined' && command instanceof FormData;
     const body=multipart?command:JSON.stringify(command);
     if(!multipart&&new TextEncoder().encode(body).length>100000)throw new PortalError(413,'request_too_large');
-    let response;
-    try {
-      response=await fetcher(endpoint,{method:'POST',headers:{...(!multipart?{'Content-Type':'application/json'}:{}),Authorization:`Bearer ${token}`,...(publicKey?{apikey:publicKey}:{})},body,signal,cache:'no-store',credentials:'omit',redirect:'error'});
-    } catch(error) { if(error.name==='AbortError') throw error; access.suspend?.(); throw new PortalError(503); }
-    if(!access.isCurrent(lease))throw new PortalError(401);
-    if(response.status===401){await access.reject(lease);throw new PortalError(401);}
-    let data;try { data=await response.json(); } catch { throw new PortalError(503); }
-    if(!access.isCurrent(lease))throw new PortalError(401);
-    if (!response.ok) throw new PortalError(response.status,data?.code);
-    return data;
+    return authenticatedFetch(endpoint, access, fetcher, publicKey, {
+      headers: !multipart ? { 'Content-Type': 'application/json' } : {}, body, signal,
+    });
   };
 }
 export function createPhotoUpload(endpoint,access,fetcher=fetch,publicKey=null) {
   return async ({file,angle,requestId,completionRequestId,expectedRevision},{signal}={})=>{
     if(!endpoint)throw new Error('Check-ins still needs its service connection.');
-    const lease=await access.acquire(),token=lease?.token;if(!token)throw new PortalError(401);
-    let response;
-    try {response=await fetcher(`${endpoint.replace(/\/$/,'')}/upload`,{method:'POST',headers:{Authorization:`Bearer ${token}`,...(publicKey?{apikey:publicKey}:{}),'Content-Type':file.type,'x-request-id':requestId,'x-completion-request-id':completionRequestId,'x-expected-revision':String(expectedRevision),'x-photo-angle':angle},body:file,signal,cache:'no-store',credentials:'omit',redirect:'error'});}
-    catch(error){if(error.name==='AbortError')throw error;access.suspend?.();throw new PortalError(503);}
-    if(!access.isCurrent(lease))throw new PortalError(401);
-    if(response.status===401){await access.reject(lease);throw new PortalError(401);}
-    let result;try{result=await response.json();}catch{throw new PortalError(503);}
-    if(!access.isCurrent(lease))throw new PortalError(401);
-    if(!response.ok)throw new PortalError(response.status,result?.code);return result;
+    return authenticatedFetch(`${endpoint.replace(/\/$/,'')}/upload`, access, fetcher, publicKey, {
+      headers: {'Content-Type':file.type,'x-request-id':requestId,'x-completion-request-id':completionRequestId,'x-expected-revision':String(expectedRevision),'x-photo-angle':angle},
+      body: file, signal,
+    });
   };
 }
 export function consumeCallback(location, history) {

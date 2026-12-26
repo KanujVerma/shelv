@@ -62,7 +62,7 @@ test('same request changed Check intent conflicts and unchanged intent replays f
 
 test('legacy assessment remains unchanged and cannot become a current receipt', async () => {
   const { deps, request, saved } = setup(); await evaluateDecisionRequest(owner, { ...request, checkIntent: 'add' }, deps);
-  const old = saved.get(request.requestId)!; delete (old.packet.binding as any).checkIntent; delete (old.input.expectedBinding as any).checkIntent; delete (old.input.request as any).checkIntent;
+  const old = saved.get(request.requestId)!; Reflect.deleteProperty(old.packet.binding, 'checkIntent'); Reflect.deleteProperty(old.input.expectedBinding, 'checkIntent'); Reflect.deleteProperty(old.input.request, 'checkIntent');
   const before = JSON.stringify(old);
   assert.equal(personalDecisionPacketSchema.safeParse(old.packet).success, false);
   assert(validatePersonalDecisionPacket(old.packet, old.input.expectedBinding).includes('binding_mismatch'));
@@ -76,7 +76,7 @@ test('packet intent mismatch fails integrity against independent expected bindin
 });
 
 test('same-case context edits retain Check intent while new cases and owners start unanswered', async () => {
-  const { context } = setup(); const calls: any[] = [];
+  const { context } = setup(); const calls: Array<{ requestId: string; checkIntent?: string }> = [];
   let id = 0;
   const controller = new CustomerController({ load: async currentOwner => ({ ...context, ownerId: currentOwner, profile: { ...context.profile!, ownerId: currentOwner }, routine: { ...context.routine!, ownerId: currentOwner } }), write: async () => { throw new Error('unused'); }, evaluate: async (_owner, request) => { calls.push(request); return { kind: 'unavailable', reason: 'response loss' }; } }, () => `request-${++id}`);
   controller.setOwner(owner); await controller.load();

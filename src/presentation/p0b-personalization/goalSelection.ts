@@ -7,7 +7,7 @@ export function toggleProfileGoal(draft: ContextDraft, goal: Goal): ContextDraft
   if (index === -1) {
     if (selected.length >= 3) return draft;
     const next = [...selected, goal];
-    return { ...draft, primaryGoal: next.length ? { state: 'answered', value: next[0] } : { state: 'unanswered' }, secondaryGoals: next.slice(1) };
+    return { ...draft, primaryGoal: { state: 'answered', value: next[0] }, secondaryGoals: next.slice(1) };
   }
   if (index > 0) {
     const next = [...selected];

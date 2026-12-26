@@ -54,7 +54,7 @@ test('advisor session refuses a client policy and any privileged lifetime beyond
 test('advisor reload obeys exact idle and absolute boundaries and cannot extend a provider timebox',async()=>{
  for(const remember of [false,true])for(const boundary of ['idle','absolute']){
   let now=1800000000000;const s=store(),auth={context:async()=>({ownerId:owner,providerSessionId:ps,capabilities:caps}),refresh:async()=>({...credentials,expires_at:now/1000+3600}),logout:async()=>{}};const opts={...options,now:()=>now};const vault=()=>new SessionVault(s,new CredentialEnvelope(ring,'session'),auth,opts);
-  const initial=await vault().initialize(credentials,'grant',remember);if(boundary==='absolute'){for(let hour=1;hour<=7;hour++){now=1800000000000+hour*3500000;await vault().view();}now=1800028800000;}else now+=3600000;
+  await vault().initialize(credentials,'grant',remember);if(boundary==='absolute'){for(let hour=1;hour<=7;hour++){now=1800000000000+hour*3500000;await vault().view();}now=1800028800000;}else now+=3600000;
   await assert.rejects(vault().view(),(error:any)=>error.status===401);assert.equal(s.read().credentials,null);
  }
  let now=1800000000000,deadline=now+120000;const s=store(),auth={context:async()=>({ownerId:owner,providerSessionId:ps,capabilities:caps,sessionNotAfter:deadline}),refresh:async()=>credentials,logout:async()=>{}};const v=new SessionVault(s,new CredentialEnvelope(ring,'session'),auth,{...options,now:()=>now});const initial=await v.initialize(credentials,'grant',true);deadline+=86400000;assert.equal((await v.view()).absoluteExpiresAt,initial.absoluteExpiresAt);now+=120000;await assert.rejects(v.view());

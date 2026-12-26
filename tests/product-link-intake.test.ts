@@ -122,7 +122,7 @@ test('HTTP boundary authenticates, reserves DailyMed budget, and never fetches A
     readJsonObject: async (req: Request) => await req.json(),
     reserveExternalLookup: async () => { calls.reserve++; },
     resolveBarcode: async () => { calls.barcode++; return { caseId: 'case', state: 'insufficient_evidence', candidates: [], nextAction: 'manual_review', requiresFounderReview: false } as ProductResolutionResult; },
-    lookupDailyMed: async () => { calls.daily++; return { status: 'candidate', candidate: { source: 'dailymed_spl' } } as never; },
+    lookupDailyMed: async () => { calls.daily++; return { status: 'candidate' as const, candidate: { source: 'dailymed_spl' as const, sourceRecordId: '00000000-0000-0000-0000-000000000000', sourceVersion: 1, title: 'Fixture', publishedDate: '2026-01-01', sourceUrl: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00000000-0000-0000-0000-000000000000', retrievedAt: '2026-01-01T00:00:00.000Z', identityStatus: 'label_title_only' as const } }; },
     dailyMedEnabled: true,
     failure: (code: string, message: string, status: number) => Object.assign(new Error(message), { code, status }),
     respond: (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'cache-control': 'private, no-store' } }),

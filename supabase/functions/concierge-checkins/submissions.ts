@@ -39,7 +39,7 @@ export function evaluateCheckinSubmission(snapshot: CheckinSubmissionSnapshot, i
   const bound = bind(input.submission, input);
   if (!bound.ok) return bound;
   const command = bound.value;
-  if (snapshot.ownerId !== command.ownerId) return checkinFailure('forbidden');
+  if (!isCheckinUuid(snapshot.ownerId) || snapshot.ownerId.toLowerCase() !== command.ownerId) return checkinFailure('forbidden');
   // Recheck BEFORE looking at idempotency history or now-attached photos.
   if (!snapshot.authorization.ok) return safeFailure(snapshot.authorization.error.code);
   if (snapshot.authorization.value !== true || !isCheckinRevision(snapshot.revision)) return checkinFailure('unavailable');
@@ -55,8 +55,8 @@ export function evaluateCheckinSubmission(snapshot: CheckinSubmissionSnapshot, i
   if (!isCheckinUuid(snapshot.reportId) || !isCheckinInstant(snapshot.submittedAt)) return checkinFailure('unavailable');
   const photos: { id: string; angle: CheckinPhotoAngle }[] = [];
   for (const id of command.submission.photoIds) {
-    const photo = snapshot.photos.find(photo => photo.id === id);
-    if (!photo || photo.ownerId !== command.ownerId || photo.state !== 'complete' || photo.attachedReportId !== null
+    const photo = snapshot.photos.find(photo => isCheckinUuid(photo.id) && photo.id.toLowerCase() === id);
+    if (!photo || !isCheckinUuid(photo.ownerId) || photo.ownerId.toLowerCase() !== command.ownerId || photo.state !== 'complete' || photo.attachedReportId !== null
       || !isCheckinPhotoAngle(photo.angle) || photos.some(other => other.angle === photo.angle)) return checkinFailure('photo_unavailable');
     photos.push(Object.freeze({ id, angle: photo.angle }));
   }
