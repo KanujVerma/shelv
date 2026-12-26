@@ -11,7 +11,9 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test --test-concurrency=4 tests/*.test.mjs",
+    "test:unit": "node --test tests/admission-fixture.test.mjs tests/admission-lineage.test.mjs tests/client-navigation.test.mjs tests/maya-tour-content.test.mjs tests/maya-tour-preferences.test.mjs tests/packaging.test.mjs tests/plan-export.test.mjs tests/private-walkthroughs.test.mjs tests/production-release.test.mjs tests/release-vault-evidence.test.mjs tests/service-workflows.test.mjs tests/session-package-security.test.mjs tests/sql-toolchain.test.mjs tests/ui-system-check.test.mjs tests/walkthrough-isolation.test.mjs tests/walkthrough-release-target.test.mjs",
+    "test:browser": "node --test --test-concurrency=4 tests/admission.test.mjs tests/advisor-service-basis.test.mjs tests/advisor-ux.test.mjs tests/anchored-tour.test.mjs tests/checkin-replies.test.mjs tests/client-continuity.test.mjs tests/client-parity.test.mjs tests/client-ux.test.mjs tests/maya-tour-v2.test.mjs tests/no-current-products.test.mjs tests/payment-methods.test.mjs tests/preview-payment-proposals.test.mjs tests/service-browser.test.mjs tests/ui-foundations.test.mjs tests/walkthrough-authorization-modal.test.mjs tests/walkthrough-composition.test.mjs tests/walkthrough-guide.test.mjs tests/walkthrough-library-browser.test.mjs tests/walkthrough-ui-reuse.test.mjs",
     "test:session": "npm --prefix session-integration/runtime test",
     "test:backend": "node --experimental-strip-types --test backend/tests/*.test.ts backend/source/tests/concierge-handler.test.ts backend/source/tests/concierge-runtime.test.ts",
     "test:sql": "python3 backend/tests/preview.sql.py && python3 backend/tests/service-workflows.sql.py && python3 backend/tests/private-walkthroughs.sql.py",
