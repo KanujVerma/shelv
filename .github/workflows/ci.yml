@@ -3,25 +3,71 @@ name: CI
 on:
   push:
     branches: [ main ]
-  # Stacked workstream PRs target the immediately preceding reviewed branch.
-  # Verify every PR regardless of its base; pushes remain limited to main.
   pull_request:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Verify & Build
-    runs-on: ubuntu-latest
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run_mobile: ${{ steps.detect.outputs.run_mobile }}
+    steps:
+      - name: Checkout merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
 
+      - name: Classify changed paths
+        id: detect
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+
+          run_mobile = True
+          if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
+              parents = subprocess.check_output(
+                  ["git", "rev-list", "--parents", "-n", "1", "HEAD"], text=True
+              ).split()
+              if len(parents) == 3:
+                  raw = subprocess.check_output(
+                      ["git", "diff", "--name-only", "--no-renames", "-z", parents[1], "HEAD"]
+                  )
+                  paths = [os.fsdecode(item) for item in raw.split(b"\0") if item]
+                  if paths and all(
+                      p.startswith(("apps/portal/", "docs/"))
+                      or (p.endswith(".md") and "/" not in p)
+                      or p == ".github/workflows/portal.yml"
+                      for p in paths
+                  ):
+                      run_mobile = False
+                  print("Changed paths:", paths)
+          print("run_mobile:", run_mobile)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"run_mobile={str(run_mobile).lower()}\n")
+          PY
+
+  unit-tests:
+    name: Unit tests
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.run_mobile != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: 'npm'
@@ -32,25 +78,118 @@ jobs:
       - name: Run unit test suite
         run: npm test
 
-      - name: Run strict TypeScript check
-        run: npx tsc --noEmit
+  typecheck:
+    name: Typecheck
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.run_mobile != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Run test TypeScript check
-        run: npm run typecheck:tests
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run strict and test TypeScript checks in parallel
+        shell: bash
+        run: |
+          set -euo pipefail
+          logs="$(mktemp -d)"
+          trap 'rm -rf -- "$logs"' EXIT
+          npx tsc --noEmit >"$logs/tsc.log" 2>&1 &
+          pid_tsc=$!
+          npm run typecheck:tests >"$logs/tsc-tests.log" 2>&1 &
+          pid_tests=$!
+          rc=0
+          if ! wait "$pid_tsc"; then
+            echo "::error::tsc --noEmit failed"
+            rc=1
+          fi
+          echo "=== tsc --noEmit ==="
+          cat "$logs/tsc.log"
+          if ! wait "$pid_tests"; then
+            echo "::error::typecheck:tests failed"
+            rc=1
+          fi
+          echo "=== typecheck:tests ==="
+          cat "$logs/tsc-tests.log"
+          exit "$rc"
+
+  web-export:
+    name: Expo web export
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.run_mobile != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Cache Expo build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .expo
+          key: expo-web-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            expo-web-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Run Expo production export
         run: EXPO_NO_TELEMETRY=1 npx expo export -p web
 
-  database:
-    name: Database & Integration
+  verify:
+    name: Verify & Build
+    if: ${{ always() }}
+    needs: [changes, unit-tests, typecheck, web-export]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require verify jobs to pass or skip only for portal/docs PRs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          RUN_MOBILE: ${{ needs.changes.outputs.run_mobile }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e --arg run_mobile "$RUN_MOBILE" '
+            .changes.result == "success"
+            and all(
+              ."unit-tests".result,
+              .typecheck.result,
+              ."web-export".result;
+              . == "success" or (. == "skipped" and $run_mobile == "false")
+            )' > /dev/null
 
+  database-shard:
+    name: Database & Integration (shard ${{ matrix.shard }}/3)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.run_mobile != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: 'npm'
@@ -66,92 +205,71 @@ jobs:
       - name: Select Supabase image registry
         run: echo 'SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io' >> "$GITHUB_ENV"
 
-      - name: Start Supabase local stack
-        run: supabase start
+      - name: Start Supabase local stack (minimal required services)
+        run: supabase start --exclude realtime,imgproxy,postgres-meta,studio,logflare,vector,supavisor
 
       - name: Reset database and verify migrations
+        if: matrix.shard == 1
         run: supabase db reset
 
-      - name: Verify six-digit email OTP sign-in
-        run: node scripts/test-auth-otp-local.mjs
+      - name: Run shard 1 integration harnesses
+        if: matrix.shard == 1
+        run: |
+          set -euo pipefail
+          node scripts/test-auth-otp-local.mjs
+          supabase test db
+          node scripts/test-i1-b1-local.mjs
+          node scripts/test-i1-b2-local.mjs
+          node scripts/test-s2-local.mjs
+          node scripts/test-s3-local.mjs
+          node scripts/test-s4-local.mjs
 
-      - name: Run Supabase pgTAP database tests
-        run: supabase test db
+      - name: Run shard 2 integration harnesses
+        if: matrix.shard == 2
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types scripts/test-product-ingredient-attempts-local.mjs --supabase-local
+          node scripts/test-s-paid-1-local.mjs
+          node scripts/test-catalog-contribution-local.mjs
+          node scripts/test-s5-local.mjs
+          node --experimental-strip-types scripts/test-e1-local.mjs
+          node scripts/test-i1-b4b-local.mjs
+          node scripts/test-catalog-local.mjs
+          node scripts/test-s-free-1-local.mjs
+          node --experimental-strip-types scripts/test-wave1-local.mjs
+          node scripts/test-s-free-2-local.mjs
+          node scripts/test-s-free-3-local.mjs
+          node scripts/test-s-free-4-local.mjs
 
-      - name: Verify scanner accounting ACL and deletion concurrency
-        run: node --experimental-strip-types scripts/test-product-ingredient-attempts-local.mjs --supabase-local
+      - name: Run shard 3 integration harnesses
+        if: matrix.shard == 3
+        run: |
+          set -euo pipefail
+          node scripts/test-p0c-deletion-concurrency-local.mjs
+          node scripts/test-p0c-guest-deletion-retry-local.mjs
+          node scripts/test-p0a-truth-local.mjs
+          node scripts/test-product-check-continuation-local.mjs
+          node scripts/test-p0b-context-local.mjs
+          node scripts/test-p0b-decision-local.mjs
+          node --experimental-strip-types scripts/test-p0b-customer-acceptance-local.mjs
+          node --experimental-strip-types scripts/test-p0d-customer-flow-local.mjs --run --output /tmp/p0d-local-receipt.json
+          node scripts/test-product-measurement-gate-local.mjs
 
-      - name: Run local integration E2E harness
-        run: node scripts/test-i1-b1-local.mjs
-
-      - name: Run local B2 routine integration E2E harness
-        run: node scripts/test-i1-b2-local.mjs
-
-      - name: Run S2 persistence API integration harness
-        run: node scripts/test-s2-local.mjs
-
-      - name: Run S3 intelligence Edge integration harness
-        run: node scripts/test-s3-local.mjs
-
-      - name: Run S4 founder operations integration harness
-        run: node scripts/test-s4-local.mjs
-
-      - name: Run S-PAID-1 manual routine fallback integration harness
-        run: node scripts/test-s-paid-1-local.mjs
-
-      - name: Run explicit catalog contribution integration harness
-        run: node scripts/test-catalog-contribution-local.mjs
-
-      - name: Run S5 membership commerce integration harness
-        run: node scripts/test-s5-local.mjs
-
-      - name: Run E1 membership entitlement lifecycle harness
-        run: node --experimental-strip-types scripts/test-e1-local.mjs
-
-      - name: Run local B4B check-in context E2E harness
-        run: node scripts/test-i1-b4b-local.mjs
-
-      - name: Run catalog authenticated search E2E harness
-        run: node scripts/test-catalog-local.mjs
-
-      - name: Run S-FREE-1 anonymous access E2E harness
-        run: node scripts/test-s-free-1-local.mjs
-
-      - name: Run Wave-1 mobile free-access integration harness
-        run: node --experimental-strip-types scripts/test-wave1-local.mjs
-
-      - name: Run S-FREE-2 personal fit E2E harness
-        run: node scripts/test-s-free-2-local.mjs
-
-      - name: Run S-FREE-3 free context E2E harness
-        run: node scripts/test-s-free-3-local.mjs
-
-      - name: Run S-FREE-4 private product evidence E2E harness
-        run: node scripts/test-s-free-4-local.mjs
-
-      - name: Verify P0-C private upload and account-deletion ordering
-        run: node scripts/test-p0c-deletion-concurrency-local.mjs
-
-      - name: Verify P0-C guest deletion pagination, failure and retry
-        run: node scripts/test-p0c-guest-deletion-retry-local.mjs
-
-      - name: Run P0-A immutable truth and ownership harness
-        run: node scripts/test-p0a-truth-local.mjs
-
-      - name: Run same-Check ingredient continuation harness
-        run: node scripts/test-product-check-continuation-local.mjs
-
-      - name: Run P0-B canonical context and history harness
-        run: node scripts/test-p0b-context-local.mjs
-
-      - name: Run P0-B stored truth decision and provenance harness
-        run: node scripts/test-p0b-decision-local.mjs
-
-      - name: Run P0-B actual customer client acceptance
-        run: node --experimental-strip-types scripts/test-p0b-customer-acceptance-local.mjs
-
-      - name: Run P0-D customer journey integration harness
-        run: node --experimental-strip-types scripts/test-p0d-customer-flow-local.mjs --run --output /tmp/p0d-local-receipt.json
-
-      - name: Verify first-party measurement default-off and enabled local boundaries
-        run: node scripts/test-product-measurement-gate-local.mjs
+  database:
+    name: Database & Integration
+    if: ${{ always() }}
+    needs: [changes, database-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require database shards to pass or skip only for portal/docs PRs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          RUN_MOBILE: ${{ needs.changes.outputs.run_mobile }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e --arg run_mobile "$RUN_MOBILE" '
+            .changes.result == "success"
+            and (."database-shard".result == "success"
+              or (."database-shard".result == "skipped" and $run_mobile == "false"))
+          ' > /dev/null
