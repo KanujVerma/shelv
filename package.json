@@ -43,7 +43,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "test": "for test_file in tests/*.test.ts; do node --experimental-strip-types \"$test_file\" || exit 1; done",
+    "test": "node scripts/run-tests.mjs",
     "typecheck:tests": "tsc -p tsconfig.tests.json --noEmit"
   },
   "private": true
