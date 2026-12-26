@@ -86,7 +86,7 @@ export class AdvisorSessionObject extends DurableObject<Env> {
         this.#write({ ...r, audience: this.#audience, minute, counts, daily });
         return { allowed: counts[scope] <= { bootstrap: 20, otp: 3, auth: 10, walkthrough: 60 }[scope] && daily[scope] <= { bootstrap: 200, otp: 20, auth: 100, walkthrough: 1000 }[scope] };
     }
-    #sessionExpiresAt(r: SessionRecord, limits: ReturnType<AdvisorSessionObject['#limits']>) {
+    #sessionExpiresAt(r: SessionRecord, limits: { idleMs: number; rememberedIdleMs?: number }) {
         return Math.min(r.lastActive + (r.idleMs ?? (r.remembered ? limits.rememberedIdleMs ?? limits.idleMs : limits.idleMs)), r.absoluteAt);
     }
     async #schedule() {
