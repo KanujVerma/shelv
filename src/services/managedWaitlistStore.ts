@@ -5,6 +5,12 @@ import { supabase } from './supabase.ts';
 
 /** Live Plan path. No session means no joined state and no RPC. */
 export function createLiveWaitlistStore(): WaitlistStore {
+  const rpc = async (name: string, args?: Record<string, unknown>) => {
+    if (!supabase) throw new Error('waitlist unavailable');
+    const { data, error } = await supabase.rpc(name, args);
+    if (error) throw error;
+    return data;
+  };
   return createCanonicalWaitlistStore({
     async getSession() {
       if (!supabase) return null;
@@ -12,27 +18,12 @@ export function createLiveWaitlistStore(): WaitlistStore {
       const userId = data.session?.user?.id;
       return userId ? { userId } : null;
     },
-    async read() {
-      if (!supabase) throw new Error('waitlist unavailable');
-      const { data, error } = await supabase.rpc('read_managed_waitlist');
-      if (error) throw error;
-      return data;
-    },
-    async join() {
-      if (!supabase) throw new Error('waitlist unavailable');
-      const { data, error } = await supabase.rpc('join_managed_waitlist', {
-        p_offer_version: MANAGED_WAITLIST_OFFER_VERSION,
-        p_price_cents: MANAGED_WAITLIST_PRICE_CENTS,
-        p_entry_surface: 'plan',
-      });
-      if (error) throw error;
-      return data;
-    },
-    async withdraw() {
-      if (!supabase) throw new Error('waitlist unavailable');
-      const { data, error } = await supabase.rpc('withdraw_managed_waitlist');
-      if (error) throw error;
-      return data;
-    },
+    read: () => rpc('read_managed_waitlist'),
+    join: () => rpc('join_managed_waitlist', {
+      p_offer_version: MANAGED_WAITLIST_OFFER_VERSION,
+      p_price_cents: MANAGED_WAITLIST_PRICE_CENTS,
+      p_entry_surface: 'plan',
+    }),
+    withdraw: () => rpc('withdraw_managed_waitlist'),
   });
 }

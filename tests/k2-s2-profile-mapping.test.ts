@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createPersonalizationDraft } from '../src/presentation/personalization/draft.ts';
 import type { FreeSkinProfile } from '../src/contracts/FreePersonalFit.ts';
 
-const mapping = await import('../src/presentation/personalization/mapping.ts').catch(() => ({} as Record<string, unknown>));
+const mapping = await import('../src/presentation/personalization/mapping.ts');
 
 test('K2/S2 maps every presentation goal and behavior into the canonical profile', () => {
   assert.equal(typeof mapping.toFreeSkinProfileInput, 'function');

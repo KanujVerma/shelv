@@ -85,7 +85,7 @@ export const Icon: React.FC<IconProps> = ({
   color = colors.ink,
   style,
 }) => {
-  const config = ICON_MAP[name] || ICON_MAP.info;
+  const config = ICON_MAP[name];
 
   if (Platform.OS === 'ios') {
     return (

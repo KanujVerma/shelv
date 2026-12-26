@@ -17,7 +17,7 @@ import { useRoutineStore } from '@/src/stores/routineStore';
 import { useOnboardingStore } from '@/src/stores/onboardingStore';
 import { Button } from '@/src/components/ui/Button';
 import { Icon } from '@/src/components/ui/Icon';
-import { Badge } from '@/src/components/ui/Badge';
+import { AccountSettingsButton } from '@/src/components/account/AccountSettingsButton';
 import { StatusBadge } from '@/src/components/ui/StatusBadge';
 import { SegmentedControl } from '@/src/components/ui/SegmentedControl';
 import { InsightBasisLabels } from '@/src/types/schema';
@@ -30,22 +30,20 @@ import {
 type AngleKey = 'front' | 'left' | 'right';
 
 function formatFriendlyDate(dateStr: string): string {
-  try {
-    const parts = dateStr.split('-');
-    if (parts.length === 3) {
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const month = months[parseInt(parts[1], 10) - 1];
-      const day = parseInt(parts[2], 10);
-      if (month && !isNaN(day)) return `${month} ${day}`;
-    }
-  } catch {}
+  const parts = dateStr.split('-');
+  if (parts.length === 3) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const month = months[parseInt(parts[1], 10) - 1];
+    const day = parseInt(parts[2], 10);
+    if (month && !isNaN(day)) return `${month} ${day}`;
+  }
   return dateStr;
 }
 
 export default function ProgressScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { checkIns, learnedInsights, routine, userProducts } = useRoutineStore();
+  const { checkIns, learnedInsights, routine } = useRoutineStore();
   const { frontPhotoUri, leftPhotoUri, rightPhotoUri } = useOnboardingStore();
   const [selectedAngle, setSelectedAngle] = useState<AngleKey>('front');
   const [inspect, setInspect] = useState<{ uri: string; label: string } | null>(null);
@@ -62,7 +60,6 @@ export default function ProgressScreen() {
     setInspect({ uri, label });
   };
 
-  // Determine baseline photo URI based on selected angle
   const baselinePhotoUri =
     selectedAngle === 'front'
       ? frontPhotoUri
@@ -70,11 +67,9 @@ export default function ProgressScreen() {
       ? leftPhotoUri
       : rightPhotoUri;
 
-  // Find most recent photo from check-ins if available
   const latestCheckInWithPhoto = checkIns.find((c) => c.photoUrls && c.photoUrls.length > 0);
   const latestPhotoUri = latestCheckInWithPhoto?.photoUrls?.[0] || null;
 
-  // Build dynamic longitudinal timeline
   const timelineEvents = React.useMemo(() => {
     const events: Array<{
       date: string;
@@ -85,7 +80,6 @@ export default function ProgressScreen() {
       contextNote?: string;
     }> = [];
 
-    // Map check-ins in reverse chronological order
     checkIns.forEach((checkIn, index) => {
       const checkInNum = checkIns.length - index;
       const dateStr = checkIn.createdAt ? formatFriendlyDate(checkIn.createdAt.split('T')[0]) : 'Recent';
@@ -103,7 +97,6 @@ export default function ProgressScreen() {
       });
     });
 
-    // Add routine establishment baseline event
     if (routine) {
       const dateStr = routine.publishedAt || routine.createdAt
         ? formatFriendlyDate((routine.publishedAt || routine.createdAt).split('T')[0])
@@ -118,7 +111,7 @@ export default function ProgressScreen() {
     }
 
     return events;
-  }, [checkIns, routine, userProducts]);
+  }, [checkIns, routine]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -126,15 +119,7 @@ export default function ProgressScreen() {
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
           <Text style={styles.screenTitle}>Progress</Text>
-          <TouchableOpacity
-            style={styles.profileButton}
-            onPress={() => router.push('/profile')}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityLabel="Account and Settings"
-            accessibilityRole="button"
-          >
-            <Icon name="person" size={18} color={colors.inkMuted} />
-          </TouchableOpacity>
+          <AccountSettingsButton />
         </View>
         <Text style={styles.screenSubtitle}>
           What we have learned about your skin over time.
@@ -308,7 +293,7 @@ export default function ProgressScreen() {
                       <Text style={styles.eventDate}>{event.date}</Text>
                       <StatusBadge
                         label={event.badge}
-                        variant={event.badge === 'Active' ? 'keep' : event.badge === 'Stable' ? 'active' : 'info'}
+                        variant={event.badge === 'Stable' ? 'active' : 'info'}
                         size="small"
                       />
                     </View>
@@ -433,16 +418,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 4,
   },
-  profileButton: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.full,
-    backgroundColor: colors.surface,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   screenTitle: {
     fontFamily: typography.fontFamilies.serif,
     fontSize: typography.sizes.screenTitle,
@@ -486,11 +461,6 @@ const styles = StyleSheet.create({
   photoSection: {
     gap: spacing.sm,
   },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
   sectionTitle: {
     fontSize: typography.sizes.sectionTitle,
     fontWeight: typography.weights.bold,
@@ -501,30 +471,6 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     marginTop: 2,
     marginBottom: spacing.xs,
-  },
-  angleTabs: {
-    flexDirection: 'row',
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radii.sm,
-    padding: 2,
-  },
-  angleTab: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radii.xs,
-  },
-  angleTabActive: {
-    backgroundColor: colors.surface,
-    ...shadows.subtle,
-  },
-  angleTabText: {
-    fontSize: typography.sizes.micro,
-    color: colors.inkMuted,
-    fontWeight: typography.weights.medium,
-  },
-  angleTabTextActive: {
-    color: colors.ink,
-    fontWeight: typography.weights.bold,
   },
   comparisonGrid: {
     flexDirection: 'row',
@@ -653,17 +599,6 @@ const styles = StyleSheet.create({
   eventDate: {
     fontSize: typography.sizes.caption,
     color: colors.inkMuted,
-  },
-  eventBadge: {
-    backgroundColor: colors.brandLight,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: 2,
-    borderRadius: radii.sm,
-  },
-  eventBadgeText: {
-    fontSize: typography.sizes.micro,
-    fontWeight: typography.weights.bold,
-    color: colors.brand,
   },
   eventTitle: {
     fontSize: typography.sizes.bodyRegular,

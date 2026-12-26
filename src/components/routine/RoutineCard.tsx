@@ -32,12 +32,10 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
         accessibilityRole="button"
         accessibilityLabel={`${step.order}. ${step.brand} ${step.productName}. Tap to ${expanded ? 'collapse' : 'expand'} details.`}
       >
-        {/* Step Index Circle */}
         <View style={styles.stepCircle}>
           <Text style={styles.stepNumber}>{step.order}</Text>
         </View>
 
-        {/* Product Info */}
         <View style={styles.detailsContainer}>
           <View style={styles.titleRow}>
             <Text style={styles.brand}>{step.brand}</Text>
@@ -51,7 +49,6 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
           </Text>
         </View>
 
-        {/* Expand Chevron */}
         <View style={styles.expandIconContainer}>
           <Icon
             name={expanded ? 'up' : 'down'}
@@ -61,7 +58,6 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
         </View>
       </TouchableOpacity>
 
-      {/* Progressive Disclosure: Expanded Reasoning */}
       {expanded && (
         <View style={styles.expandedContent}>
           <View style={styles.divider} />
@@ -78,7 +74,7 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
             </View>
             <View style={styles.metaCol}>
               <Text style={styles.metaLabel}>SCHEDULE</Text>
-              <Text style={styles.metaVal}>{step.scheduleText || (isAlternatingDays ? '3 nights/week' : 'Daily')}</Text>
+              <Text style={styles.metaVal}>{step.scheduleText || (isAlternatingDays ? `${step.days.length} ${step.days.length === 1 ? 'day' : 'days'}/week (${scheduleLabel})` : 'Daily')}</Text>
             </View>
           </View>
 

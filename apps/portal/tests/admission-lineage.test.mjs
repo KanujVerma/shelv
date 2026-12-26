@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-const lineage=await import('../scripts/local-admission-lineage.mjs').catch(()=>null);
+const lineage=await import('../scripts/local-admission-lineage.mjs');
 const manifest={ownerId:'11111111-1111-4111-8111-111111111111',projectId:'shelv-portal-admission-111111111111',configSha256:'config',migrations:{'20261024000000_first.sql':'first-hash'}};
 const ledger=[{version:'20261024000000',name:'first',statements:['select 1']}];
 const attestation=()=>lineage.attestFreshRuntime(manifest,ledger,{name:'supabase_db_'+manifest.projectId,createdAt:'first-volume'},'/fixture');

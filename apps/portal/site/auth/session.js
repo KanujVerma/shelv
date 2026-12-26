@@ -4,7 +4,7 @@ import {PortalError} from '../advisor/api.js';
 
 function authError(error) {
   if (error?.code === 'pkce_code_verifier_not_found') return new PortalError(401, 'pkce_verifier_missing');
-  if (error?.status === 401 || error?.status === 403 || (error?.status >= 400 && error?.status < 500 && error?.status !== 429)) return new PortalError(401);
+  if (error?.status >= 400 && error?.status < 500 && error?.status !== 429) return new PortalError(401);
   return new PortalError(503);
 }
 
@@ -126,8 +126,19 @@ export class PortalSession {
       if (check !== this._verifySequence) return this.status === 'ready' && this.identity?.ownerId === identity?.ownerId && this.identity?.sessionId === identity?.sessionId;
       this.lastError = error instanceof PortalError ? error : new PortalError(503);
       if (this.lastError.status === 401 || this.lastError.status === 403) {
-        const owner = identity?.ownerId ?? this.identity?.ownerId;
-        if (owner) this.storage.clearAccount(owner);
+        // Never wipe a live remembered session of the same account when a
+        // nonrefreshable legacy access-only session fails verification or expires.
+        if (this._legacy || (identity && !raw?.refresh_token)) {
+          const current = this.storage.current ?? this.storage.binding;
+          // auth.getUser() can restore a different live remembered session into storage.current.
+          if (!current || current.legacy || (identity && current.sessionId === identity.sessionId)) {
+            await this.storage.removeItem('');
+          }
+          this.storage.remove(this.storage.tab, this.legacyKey);
+        } else {
+          const owner = identity?.ownerId ?? this.identity?.ownerId;
+          if (owner) this.storage.clearAccount(owner);
+        }
         this.end('signedout');
       } else this.suspend();
       return false;
@@ -161,7 +172,7 @@ export class PortalSession {
         // expiry. They cannot acquire a made-up refresh token or be remembered.
         this._legacy = true;
         const identity = sessionIdentity({access_token: callback.accessToken});
-        if (!identity) throw new PortalError(401);
+        if (!identity) { this.end('signedout'); throw new PortalError(401); }
         await this.storage.setItem('', JSON.stringify({access_token: callback.accessToken, expires_at: identity.expiresAt / 1000}), {legacy: true});
         if (this.status !== 'ready') throw this.lastError ?? new PortalError(401);
         return true;
@@ -206,7 +217,13 @@ export class PortalSession {
       if (!data?.session) { this.end('signedout'); throw new PortalError(401); }
       if (!await this.verify(data.session)) throw this.lastError ?? new PortalError(401);
     }
-    if (!this.token) { this.end('signedout'); throw new PortalError(401); }
+    if (!this.token) {
+      if (this._legacy) {
+        await this.storage.removeItem('');
+        this.storage.remove(this.storage.tab, this.legacyKey);
+      }
+      this.end('signedout'); throw new PortalError(401);
+    }
     return {token: this._token, generation: this.generation, tokenRevision: this.tokenRevision,
       ownerId: this.identity.ownerId, sessionId: this.identity.sessionId};
   }
@@ -257,12 +274,14 @@ export class PortalSession {
   }
   end(status) {
     this.clearExpiryTimer();
+    this._legacy = false;
     this._epoch++; this.generation++; this.identity = null; this._token = null; this._refreshToken = null; this._lastVerified = null;
     this.status = status; this.emit();
   }
   async signOut({broadcast = true, rawSnapshot = null} = {}) {
     if (this._ending || this._disposed) return;
     this._ending = true;
+    const wasLegacy = this._legacy;
     const raw = rawSnapshot ?? this.storage.current?.raw ?? null, token = this._token;
     const ownerId = this.identity?.ownerId ?? this.storage.current?.ownerId ?? this.storage.binding?.ownerId;
     this.end('signedout');
@@ -270,7 +289,7 @@ export class PortalSession {
     this.storage.remove(this.storage.tab, this.legacyKey);
     await this.auth.stopAutoRefresh();
     try {
-      if (this._legacy) {
+      if (wasLegacy) {
         // The SDK itself uses this same local-logout HTTP helper. Only the
         // current user's access JWT and public key are available here.
         if (token) await this.auth.admin.signOut(token, 'local');

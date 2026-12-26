@@ -36,8 +36,7 @@ export function cameraCompanionSheet(input: CameraCompanionInput): SheetModel | 
   if (input.error) {
     return buildScanResultSheet({ kind: 'error', ownerId: input.ownerId, scanId: input.scanId });
   }
-  if (input.unknownBarcode) return buildScanResultSheet({ kind: 'unknown', ownerId: input.ownerId, scanId: input.scanId });
-  if (input.searchOpen) return buildScanResultSheet({ kind: 'unknown', ownerId: input.ownerId, scanId: input.scanId });
+  if (input.unknownBarcode || input.searchOpen) return buildScanResultSheet({ kind: 'unknown', ownerId: input.ownerId, scanId: input.scanId });
   if (input.hasUnresolvedPhotos) return { ...buildScanResultSheet({ kind: 'unknown', ownerId: input.ownerId, scanId: input.scanId }),
     title: 'Product not confirmed', detail: 'Your photos are retained. Automatic photo identification is not available yet.' };
   return null;

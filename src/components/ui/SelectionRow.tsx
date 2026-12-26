@@ -8,17 +8,15 @@ import {
   ViewStyle,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { colors, typography, spacing, radii, layout } from '@/src/constants/theme';
+import { colors, typography, spacing, radii } from '@/src/constants/theme';
 import { Icon } from '@/src/components/ui/Icon';
 
 interface SelectionRowProps {
   title: string;
   description?: string;
-  subtitle?: string;
   selected: boolean;
   onPress: () => void;
   mode?: 'single' | 'multiple';
-  type?: 'radio' | 'checkbox';
   badge?: string;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -28,11 +26,9 @@ interface SelectionRowProps {
 export const SelectionRow: React.FC<SelectionRowProps> = ({
   title,
   description,
-  subtitle,
   selected,
   onPress,
   mode = 'single',
-  type,
   badge,
   disabled = false,
   style,
@@ -41,13 +37,13 @@ export const SelectionRow: React.FC<SelectionRowProps> = ({
   const handlePress = () => {
     if (disabled) return;
     try {
-      Haptics.selectionAsync();
+      void Haptics.selectionAsync().catch(() => {});
     } catch {}
     onPress();
   };
 
-  const isRadio = type ? type === 'radio' : mode === 'single';
-  const desc = description || subtitle;
+  const isRadio = mode === 'single';
+  const desc = description;
 
   return (
     <TouchableOpacity

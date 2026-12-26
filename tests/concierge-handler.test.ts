@@ -27,7 +27,7 @@ test('missing, invalid and newly revoked sessions cannot reach an RPC; identitie
     rpc: async () => { rpcCalls++; return { data: clientFixture(), error: null }; } });
   assert.equal((await handleConciergeRequest(request(), p)).status, 200);
   valid = false;
-  for (const token of ['verified', 'forged']) assert.equal((await handleConciergeRequest(request(), p)).status, 401);
+  for (const token of ['verified', 'forged']) assert.equal((await handleConciergeRequest(request(undefined, token), p)).status, 401);
   const missing = request(); missing.headers.delete('authorization');
   assert.equal((await handleConciergeRequest(missing, p)).status, 401);
   assert.equal(authCalls, 3); assert.equal(rpcCalls, 1);

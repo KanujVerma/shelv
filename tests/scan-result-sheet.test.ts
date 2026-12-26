@@ -47,7 +47,6 @@ test('verified package result uses exact product identity without a score or inv
   assert.deepEqual(result.image, {
     kind: 'catalog', uri: product.imageUrl, label: 'Product image, package may differ',
   });
-  assert.equal(result.personalFit, null);
   assert.equal(result.binding.productId, product.productId);
   assert.equal(result.binding.formulaVersionId, verifiedProductTruth.formula!.formulaVersionId);
   assert.doesNotMatch(JSON.stringify(result), /\d+\/100|confidence score/i);
@@ -71,7 +70,6 @@ test('unknown, ambiguous, and formula-only snapshots preserve uncertainty', () =
     if (result.kind === 'result') {
       assert.deepEqual(result.image, { kind: 'placeholder' });
       assert.equal(result.binding.productId, null);
-      assert.equal(result.personalFit, null);
     }
   }
   if (ambiguous.kind === 'result') assert.match(ambiguous.title, /possible products/i);

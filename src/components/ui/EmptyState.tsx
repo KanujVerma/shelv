@@ -35,9 +35,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 
       <Text style={styles.title}>{title}</Text>
 
-      {description && <Text style={styles.description}>{description}</Text>}
+      {description ? <Text style={styles.description}>{description}</Text> : null}
 
-      {actionLabel && onAction && (
+      {actionLabel && onAction ? (
         <View style={styles.actionContainer}>
           <Button
             label={actionLabel}
@@ -46,7 +46,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
             size="medium"
           />
         </View>
-      )}
+      ) : null}
     </View>
   );
 };

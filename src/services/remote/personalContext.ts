@@ -1,24 +1,17 @@
-import type { PersonalContextRequest, PersonalContextSnapshot, PersonalContextWriteResult } from '../../contracts/PersonalContext.ts';
+import type { PersonalContextRequest, PersonalContextSnapshot, PersonalContextWriteResult, PersonalExperiencePage } from '../../contracts/PersonalContext.ts';
 import { supabase } from '../supabase.ts';
-type FunctionClient = { functions: { invoke: (name:string, options:{body:object}) => Promise<{data:unknown;error:unknown}> } };
+import { readEdgeErrorCode, type FunctionClient } from './edgeInvoke.ts';
 export class PersonalContextRemoteError extends Error {
   readonly code: string;
   constructor(code:string) { super('Personal context is unavailable'); this.code=code; }
 }
 /** Caller retains request ID and base revision for retries. No owner is accepted from client input. */
-export async function requestPersonalContext(request: PersonalContextRequest, client:FunctionClient = supabase as FunctionClient):Promise<PersonalContextSnapshot | PersonalContextWriteResult | Record<string,unknown>> {
+export async function requestPersonalContext(request: PersonalContextRequest, client: FunctionClient | null = supabase): Promise<PersonalContextSnapshot | PersonalContextWriteResult | PersonalExperiencePage> {
   if (!client) throw new PersonalContextRemoteError('CONTEXT_UNAVAILABLE');
   const {data,error} = await client.functions.invoke('personal-context',{body:request});
-  if (error) {
-    let code = 'CONTEXT_UNAVAILABLE';
-    const context = (error as {context?:Response}).context;
-    if (context && typeof context.clone === 'function') {
-      try { const body = await context.clone().json(); if (typeof body?.code === 'string') code=body.code; } catch { /* Generic error retained. */ }
-    }
-    throw new PersonalContextRemoteError(code);
-  }
+  if (error) throw new PersonalContextRemoteError(await readEdgeErrorCode(error, 'CONTEXT_UNAVAILABLE'));
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new PersonalContextRemoteError('INVALID_CONTEXT_RESPONSE');
-  return data as PersonalContextSnapshot | PersonalContextWriteResult;
+  return data as PersonalContextSnapshot | PersonalContextWriteResult | PersonalExperiencePage;
 }
 export async function getPersonalContext(client?:FunctionClient):Promise<PersonalContextSnapshot> {
   const value = await requestPersonalContext({operation:'get_context'},client);

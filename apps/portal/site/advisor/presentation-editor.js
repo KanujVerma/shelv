@@ -87,12 +87,12 @@ export function mountPresentationEditor(element, { value, kind = 'plan', onChang
     const body = node('div', null, 'presentation-group-body'); details.append(body); parent.append(details);
     if (description) hint(body, description); return body;
   }
-  function input(parent, path, label, { multiline = false, nullable = false, type = 'text', options, lines = false, money = false, integer = false, hint: help, rows = 3, update, rerender = false, locked = false } = {}) {
+  function input(parent, path, label, { multiline = false, nullable = false, type = 'text', options, lines = false, money = false, integer = false, hint: help, rows = 3, update, rerender = false, locked = false, valueOverride, fieldName = path } = {}) {
     const wrapper = node('label', null, `presentation-field${type === 'checkbox' ? ' presentation-check' : ''}`);
     const caption = node('span', label, 'presentation-label');
     const control = register(node(options ? 'select' : multiline || lines ? 'textarea' : 'input'), locked);
-    control.dataset.field = path; control.name = path;
-    const current = read(path);
+    control.dataset.field = fieldName; control.name = fieldName;
+    const current = valueOverride !== undefined ? valueOverride : read(path);
     if (options) {
       const choices = [...options];
       if (current != null && current !== '' && !choices.some(([key]) => key === String(current))) choices.push([String(current), 'Existing selection · review before saving']);
@@ -146,6 +146,8 @@ export function mountPresentationEditor(element, { value, kind = 'plan', onChang
     const current = read(path) || '';
     const custom = Boolean(current && !categories.some(([key]) => key === current));
     input(parent, path, 'Category', {
+      fieldName: custom ? `${path}.choice` : path,
+      valueOverride: custom ? '__custom' : current,
       options: [['', 'Choose category'], ...categories, ['__custom', 'Other category…']],
       update: next => { const nextSlot = next === '__custom' ? (custom ? current : 'custom') : next; if (update) update(nextSlot); else write(path, nextSlot); }, rerender: true, locked
     });
@@ -230,11 +232,11 @@ export function mountPresentationEditor(element, { value, kind = 'plan', onChang
     if (!['replace', 'keep', 'finish_then_replace', 'no_addition', 'addition', 'optional_alternative', 'pause', 'leave_out'].includes(next)) return;
     const previousProposedId = card.proposedProduct?.id;
     card.kind = next;
-    if (next === 'no_addition') { card.recommendationId = null; card.currentProduct = null; card.proposedProduct = null; card.usage = null; }
+    if (next === 'no_addition') { card.recommendationId = null; card.currentProduct = null; card.proposedProduct = null; card.usage = null; card.comparisons = []; }
     else if (next === 'keep') { card.recommendationId = null; card.proposedProduct = null; card.usage ??= newUsage(); }
     else if (next === 'pause' || next === 'leave_out') { card.recommendationId = null; card.usage = null; if (next === 'leave_out') card.proposedProduct = null; }
     else { card.proposedProduct ??= newProduct(); card.usage ??= newUsage(); if (['replace','addition','optional_alternative'].includes(next)) card.recommendationId ??= freshId(); }
-    if (next === 'addition') card.currentProduct = null;
+    if (next === 'addition') { card.currentProduct = null; card.comparisons = []; }
     if (!card.currentProduct && !['no_addition','addition'].includes(next)) {
       const baseline = (snapshot.baselineRoutine || []).find(step => step.kind === 'product' && step.slot === card.slot && step.product);
       card.currentProduct = baseline ? clone(baseline.product) : null;

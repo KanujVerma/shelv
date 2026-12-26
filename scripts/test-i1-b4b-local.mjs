@@ -48,22 +48,8 @@ async function remoteGetProgress(userClient, userId) {
     .order('created_at', { ascending: false });
   assert.ok(!error, `Remote getProgress failed: ${error?.message}`);
 
-  const { data: publishedRoutine } = await userClient
-    .from('routines')
-    .select('id')
-    .eq('user_id', user.id)
-    .eq('status', 'published')
-    .limit(1)
-    .maybeSingle();
-
   return {
     checkIns: (data || []).map(mapDbCheckIn),
-    learnedInsights: [],
-    recentPhotos: [],
-    routineHistorySummary: publishedRoutine
-      ? 'A published managed routine is in place.'
-      : 'No published routine yet.',
-    isCheckInDue: true,
   };
 }
 
@@ -233,8 +219,6 @@ async function run() {
   console.log('7. Remote getProgress RLS read round-trips tags/note...');
   {
     const progress = await remoteGetProgress(userClient, user1.id);
-    assert.equal(progress.learnedInsights.length, 0, 'Remote must not invent learned insights');
-    assert.equal(progress.recentPhotos.length, 0, 'Remote must not leak unsigned private photos');
     assert.equal(progress.checkIns.length, 1);
     assert.deepEqual(progress.checkIns[0].contextTags, ['sleep', 'stress', 'travel_weather']);
     assert.equal(progress.checkIns[0].contextNote, submitBody.contextNote);

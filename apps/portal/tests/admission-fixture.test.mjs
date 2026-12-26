@@ -3,7 +3,7 @@ import test from 'node:test';
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-const runner=await import('../scripts/local-admission.mjs').catch(()=>null);
+const runner=await import('../scripts/local-admission.mjs');
 test('portal Auth fixture snapshots canonical migrations and keeps confirmation links separate from Expo',async()=>{
  assert.ok(runner,'Portable portal admission fixture runner exists');const root=await mkdtemp(path.join(tmpdir(),'shelv-admission-prepare-'));
  try{

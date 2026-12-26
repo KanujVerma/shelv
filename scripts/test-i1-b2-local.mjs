@@ -231,15 +231,11 @@ async function run() {
       body: JSON.stringify({}),
     });
     // Server must ignore client fixture header and fail closed if no server provider is configured
-    if (!process.env.ROUTINE_MODEL_PROVIDER && !process.env.GEMINI_API_KEY) {
-      assert.equal(propResWithClientHeader.status, 503, 'propose-routine with client fixture header on unconfigured server must return 503 MODEL_UNAVAILABLE');
-      const errBody = await propResWithClientHeader.json();
-      assert.equal(errBody.code, 'MODEL_UNAVAILABLE');
-      assert.ok(!errBody.stack, 'Error response must never contain stack traces');
-      console.log('   ✓ propose-routine strictly rejects client-side provider selection; unconfigured server returns 503 MODEL_UNAVAILABLE');
-    } else {
-      console.log('   (Server-level provider env detected; skipping 503 assertion)');
-    }
+    assert.equal(propResWithClientHeader.status, 503, 'propose-routine with client fixture header on unconfigured server must return 503 MODEL_UNAVAILABLE');
+    const errBody = await propResWithClientHeader.json();
+    assert.equal(errBody.code, 'MODEL_UNAVAILABLE');
+    assert.ok(!errBody.stack, 'Error response must never contain stack traces');
+    console.log('   ✓ propose-routine strictly rejects client-side provider selection; unconfigured server returns 503 MODEL_UNAVAILABLE');
   }
 
   // -------------------------------------------------------------

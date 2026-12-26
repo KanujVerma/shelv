@@ -37,13 +37,13 @@ export const Screen: React.FC<ScreenProps> = ({
     backgroundColor: colors.canvas,
   };
 
-  if (scrollable) {
-    return (
-      <KeyboardAvoidingView
-        style={containerStyle}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={keyboardOffset}
-      >
+  return (
+    <KeyboardAvoidingView
+      style={containerStyle}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={keyboardOffset}
+    >
+      {scrollable ? (
         <ScrollView
           style={[styles.scrollView, style]}
           contentContainerStyle={[
@@ -58,25 +58,17 @@ export const Screen: React.FC<ScreenProps> = ({
         >
           {children}
         </ScrollView>
-      </KeyboardAvoidingView>
-    );
-  }
-
-  return (
-    <KeyboardAvoidingView
-      style={containerStyle}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={keyboardOffset}
-    >
-      <View
-        style={[
-          styles.fixedContent,
-          { paddingBottom: insets.bottom + paddingBottomExtra },
-          style,
-        ]}
-      >
-        {children}
-      </View>
+      ) : (
+        <View
+          style={[
+            styles.fixedContent,
+            { paddingBottom: insets.bottom + paddingBottomExtra },
+            style,
+          ]}
+        >
+          {children}
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 };

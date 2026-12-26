@@ -16,14 +16,12 @@ export const config = {
   founderSupportEmail: resolveSupportEmail(process.env.EXPO_PUBLIC_FOUNDER_SUPPORT_EMAIL),
   founderReviewWindowHours: 12,
   
-  // Storage buckets
   storageBuckets: {
     skinPhotos: 'private-skin-photos',
     shelfPhotos: 'private-shelf-photos',
     productCatalog: 'public-products',
   },
 
-  // Onboarding parameters
   onboarding: {
     targetMinutes: 5,
     maxFollowUpQuestions: 3,

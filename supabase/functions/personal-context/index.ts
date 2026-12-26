@@ -3,8 +3,9 @@ import { authenticate, corsHeaders, errorResponse, jsonResponse, readJsonObject,
 import { parsePersonalContextRequest, PersonalContextRequestError } from './validate.ts';
 const CONFLICTS = new Set(['IDEMPOTENCY_CONFLICT','STALE_CONTEXT','EXPERIENCE_CORRECTION_CONFLICT']);
 function databaseError(error: { message?: string; code?: string }): never {
-  if (CONFLICTS.has(error.message ?? '')) throw new ServiceError(error.message!, 'Personal context changed. Reload before saving.', 409);
-  if (['CONTEXT_PRODUCT_NOT_VERIFIED','CONTEXT_VARIANT_MISMATCH','CONTEXT_FORMULA_NOT_VERIFIED'].includes(error.message ?? '')) {
+  const message = error.message ?? '';
+  if (CONFLICTS.has(message)) throw new ServiceError(message, 'Personal context changed. Reload before saving.', 409);
+  if (['CONTEXT_PRODUCT_NOT_VERIFIED','CONTEXT_VARIANT_MISMATCH','CONTEXT_FORMULA_NOT_VERIFIED'].includes(message)) {
     throw new ServiceError('REFERENCE_NOT_VERIFIED', 'Product reference could not be verified', 400);
   }
   console.error('personal context database error:', error.code ?? 'unknown');

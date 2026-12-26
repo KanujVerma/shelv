@@ -1,7 +1,6 @@
 import { handleConciergeRequest } from './handler.ts';
 import { createConciergeSupabasePorts } from './runtime.ts';
 
-// Source only: no deployment/config entry or schema changes accompany this adapter.
 Deno.serve(async (request: Request) => {
   try {
     const ports = createConciergeSupabasePorts({

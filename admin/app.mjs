@@ -1,4 +1,4 @@
-import { ApiError, founderRequest, hasSession, requestId, signIn, signOut } from "./lib/api.mjs";
+import { ApiError, founderRequest, hasSession, signIn, signOut } from "./lib/api.mjs";
 import { formatDate, formatMember, nextRefillStatus, parseList, validateHttpsUrl } from "./lib/validation.mjs";
 
 const state = { dashboard: null, view: "safety", busy: false };
@@ -69,7 +69,7 @@ async function runMutation(action, payload, success) {
   if (state.busy) return;
   setBusy(true);
   try {
-    await founderRequest(action, { ...payload, requestId: requestId() });
+    await founderRequest(action, { ...payload, requestId: crypto.randomUUID() });
     closeModal();
     showBanner(success, "success");
     await loadDashboard();
@@ -235,7 +235,7 @@ function newRoutineModal() {
   const steps = element("div", { className: "routine-steps" });
   const stepEditors = [];
   let selectedMember = null;
-  const mutationId = requestId();
+  const mutationId = crypto.randomUUID();
 
   const findMember = async () => {
     if (!email.reportValidity()) return;

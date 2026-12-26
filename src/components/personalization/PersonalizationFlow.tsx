@@ -6,7 +6,7 @@ import { ChoiceChip } from '@/src/components/ui/ChoiceChip';
 import { QuestionGroup } from '@/src/components/ui/QuestionGroup';
 import { colors, layout, spacing, typography } from '@/src/constants/theme';
 import {
-  GOALS, completePersonalization, createPersonalizationDraft, nextPersonalizationStep,
+  GOALS, createPersonalizationDraft, nextPersonalizationStep,
   toggleGoal, toggleTreatment,
   type PersonalizationDraft, type PersonalizationStep, type Reactivity,
   type SkinBehavior, type Treatment,
@@ -53,7 +53,7 @@ export function PersonalizationFlow({ initialDraft, onComplete, onSkip, onRemind
     if (loading || !available) return;
     const next = nextPersonalizationStep(step);
     if (next === 'complete') {
-      const answers = completePersonalization({ ...draft, knownSensitivities: sensitivityText.split(/\r?\n/).map(name => name.trim()).filter(Boolean) });
+      const answers = createPersonalizationDraft({ ...draft, knownSensitivities: sensitivityText.split(/\r?\n/).map(name => name.trim()).filter(Boolean) });
       const message = validatePersonalizationDraft(answers);
       if (message) { setError(message); return; }
       onComplete(answers);

@@ -88,32 +88,44 @@ Deno.serve(async (req: Request) => {
       }
     };
 
-    if (committedSub) {
+    const buildSubmissionResponse = async (
+      submission: {
+        id: string;
+        front_storage_path: string;
+        left_storage_path: string;
+        right_storage_path: string;
+        shelf_storage_path: string | null;
+      },
+      submissionStatus: "committed" | "draft",
+    ) => {
       const [frontUploaded, leftUploaded, rightUploaded, shelfUploaded] = await Promise.all([
-        checkFileExists(committedSub.front_storage_path),
-        checkFileExists(committedSub.left_storage_path),
-        checkFileExists(committedSub.right_storage_path),
-        checkFileExists(committedSub.shelf_storage_path),
+        checkFileExists(submission.front_storage_path),
+        checkFileExists(submission.left_storage_path),
+        checkFileExists(submission.right_storage_path),
+        checkFileExists(submission.shelf_storage_path),
       ]);
-
       return new Response(
         JSON.stringify({
-          submissionId: committedSub.id,
-          submissionStatus: "committed",
+          submissionId: submission.id,
+          submissionStatus,
           uploadTargets: {
-            front: { path: committedSub.front_storage_path, uploaded: frontUploaded },
-            left: { path: committedSub.left_storage_path, uploaded: leftUploaded },
-            right: { path: committedSub.right_storage_path, uploaded: rightUploaded },
-            shelf: committedSub.shelf_storage_path
-              ? { path: committedSub.shelf_storage_path, uploaded: shelfUploaded }
+            front: { path: submission.front_storage_path, uploaded: frontUploaded },
+            left: { path: submission.left_storage_path, uploaded: leftUploaded },
+            right: { path: submission.right_storage_path, uploaded: rightUploaded },
+            shelf: submission.shelf_storage_path
+              ? { path: submission.shelf_storage_path, uploaded: shelfUploaded }
               : undefined,
           },
         }),
         {
           status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
+        },
       );
+    };
+
+    if (committedSub) {
+      return await buildSubmissionResponse(committedSub, "committed");
     }
 
     // 3. Query for existing draft in onboarding_submissions
@@ -139,14 +151,33 @@ Deno.serve(async (req: Request) => {
 
     if (existingDraft) {
       targetDraft = existingDraft;
-      // If shelf path is absent, generate it now
       if (!existingDraft.shelf_storage_path) {
         const shelfPath = `${userId}/shelf/${crypto.randomUUID()}.jpg`;
-        await adminClient
+        const { data: updatedDraft, error: updateErr } = await adminClient
           .from("onboarding_submissions")
           .update({ shelf_storage_path: shelfPath })
-          .eq("id", existingDraft.id);
-        targetDraft.shelf_storage_path = shelfPath;
+          .eq("id", existingDraft.id)
+          .is("shelf_storage_path", null)
+          .select("shelf_storage_path")
+          .maybeSingle();
+        if (updateErr) {
+          console.error("prepare-onboarding shelf path update failed:", updateErr.code);
+          return errorResponse("PREPARE_FAILED", "Failed preparing shelf upload target", 500);
+        }
+        if (updatedDraft?.shelf_storage_path) {
+          targetDraft.shelf_storage_path = updatedDraft.shelf_storage_path;
+        } else {
+          const { data: refreshed, error: refreshErr } = await adminClient
+            .from("onboarding_submissions")
+            .select("shelf_storage_path")
+            .eq("id", existingDraft.id)
+            .maybeSingle();
+          if (refreshErr || !refreshed?.shelf_storage_path) {
+            console.error("prepare-onboarding shelf path refresh failed:", refreshErr?.code);
+            return errorResponse("PREPARE_FAILED", "Failed preparing shelf upload target", 500);
+          }
+          targetDraft.shelf_storage_path = refreshed.shelf_storage_path;
+        }
       }
     } else {
       // 4. Create new draft with verified user-prefixed paths
@@ -190,30 +221,7 @@ Deno.serve(async (req: Request) => {
               .maybeSingle();
 
             if (racedCommitted) {
-              const [frontUp, leftUp, rightUp, shelfUp] = await Promise.all([
-                checkFileExists(racedCommitted.front_storage_path),
-                checkFileExists(racedCommitted.left_storage_path),
-                checkFileExists(racedCommitted.right_storage_path),
-                checkFileExists(racedCommitted.shelf_storage_path),
-              ]);
-              return new Response(
-                JSON.stringify({
-                  submissionId: racedCommitted.id,
-                  submissionStatus: "committed",
-                  uploadTargets: {
-                    front: { path: racedCommitted.front_storage_path, uploaded: frontUp },
-                    left: { path: racedCommitted.left_storage_path, uploaded: leftUp },
-                    right: { path: racedCommitted.right_storage_path, uploaded: rightUp },
-                    shelf: racedCommitted.shelf_storage_path
-                      ? { path: racedCommitted.shelf_storage_path, uploaded: shelfUp }
-                      : undefined,
-                  },
-                }),
-                {
-                  status: 200,
-                  headers: { ...corsHeaders, "Content-Type": "application/json" },
-                }
-              );
+              return await buildSubmissionResponse(racedCommitted, "committed");
             }
 
             console.error("prepare-onboarding race resolution failed to find draft or committed submission");

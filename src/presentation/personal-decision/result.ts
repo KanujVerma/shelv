@@ -1,4 +1,4 @@
-import { groupDecisionDetails } from './disclosure.ts';
+import { evidenceLabel, groupDecisionDetails } from './disclosure.ts';
 import type { DecisionDetailGroup } from './disclosure.ts';
 import type { Goal } from '../../types/schema.ts';
 import { validatePersonalDecisionPacket } from '../../contracts/PersonalDecision.ts';
@@ -126,12 +126,7 @@ function supportedImpact(impact: RoutineImpact, packet: PersonalDecisionPacketV1
   const routineEvidence = cited.flatMap((finding) => finding.evidence).filter((e) => e.kind === 'context_fact' && e.section === 'routine');
   return routineEvidence.length > 0 && impact.routineItemIds.every((id) => routineEvidence.some((e) => e.kind === 'context_fact' && e.recordId === id));
 }
-const evidenceCopy = (finding: Finding): string[] => [...new Set(finding.evidence.filter((e) => e.kind !== 'observation').map((e) => {
-  if (e.kind === 'product_fact') return `Verified ${e.scope} evidence`;
-  if (e.kind === 'routine_product_fact') return `Verified routine-product ${e.scope} evidence`;
-  if (e.kind === 'context_fact') return `Your reported ${e.section} context`;
-  return 'Reviewed claim evidence';
-}))];
+const evidenceCopy = (finding: Finding): string[] => [...new Set(finding.evidence.filter((e) => e.kind !== 'observation').map(evidenceLabel))];
 const unavailable: PersonalDecisionView = {
   kind: 'unavailable', title: 'Personal decision unavailable',
   message: 'We cannot verify this personal result. Check the product details and try again.',

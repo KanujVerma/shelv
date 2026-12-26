@@ -1,7 +1,7 @@
 import { CORPUS, CORPUS_VERSION, corpusSha256 } from './corpus.ts';
-import { CONTRIBUTIONS, parseSoftJudgment, type Contribution, type SoftJudgmentV0 } from './schema.ts';
+import { CONTRIBUTIONS, isValidContributionDistribution, parseSoftJudgment, type Contribution, type SoftJudgmentV0 } from './schema.ts';
 import { evaluatePersonalDecision } from '../../src/domain/personal-decision/evaluate.ts';
-import type { Provider, Result } from './harness.ts';
+import { diffJudgmentFields, isCriticalEvaluationPacket, macroF1 as computeMacroF1, type Provider, type Result } from './harness.ts';
 
 export interface RecordedAttempt {
   caseId: string;
@@ -44,10 +44,8 @@ export function replayRecordedRuns(runs: RecordedRun[]): Result[] {
       if (!finite(a.latencyMs) || !measured(a.costUsd) || !tokens(a.inputTokens) || !tokens(a.outputTokens) ||
           (a.failure !== undefined && !['unavailable', 'timeout', 'provider_error', 'schema_invalid', 'model_mismatch'].includes(a.failure)) ||
           (a.output === undefined) === (a.failure === undefined)) throw new Error('ATTEMPT_INVALID');
-      if (a.probabilities) {
-        const keys = Object.keys(a.probabilities).sort();
-        if (keys.join(',') !== [...CONTRIBUTIONS].sort().join(',') || !Object.values(a.probabilities).every(v => finite(v) && v <= 1) ||
-            Math.abs(Object.values(a.probabilities).reduce((x, y) => x + y, 0) - 1) > 1e-6 || a.output === undefined) throw new Error('PROBABILITIES_INVALID');
+      if (a.probabilities && (!isValidContributionDistribution(a.probabilities) || a.output === undefined)) {
+        throw new Error('PROBABILITIES_INVALID');
       }
     }
     byProvider.set(run.provider, [...(byProvider.get(run.provider) ?? []), run]);
@@ -70,9 +68,8 @@ export function replayRecordedRuns(runs: RecordedRun[]): Result[] {
         const actual = parseSoftJudgment(a.output);
         const packet = evaluatePersonalDecision(c.makeInput());
         valid.push({ id: a.caseId, expected: c.expected, actual,
-          critical: packet.evidenceNeeds.some(n => n.critical) || packet.findings.some(f => f.severity === 'caution'), probabilities: a.probabilities });
-        const mismatchedFields = (['routineContribution', 'overlap', 'needsMoreContext', 'abstain'] as const)
-          .filter(field => expected[field] !== actual[field]);
+          critical: isCriticalEvaluationPacket(packet), probabilities: a.probabilities });
+        const mismatchedFields = diffJudgmentFields(expected, actual);
         caseAnalysis.push({ caseId: a.caseId, runIndex: Math.floor(attemptIndex / ids.length), expected, actual,
           mismatchedFields, outcome: mismatchedFields.length ? 'disagreement' : 'match' });
       } catch (error) {
@@ -81,14 +78,7 @@ export function replayRecordedRuns(runs: RecordedRun[]): Result[] {
           mismatchedFields: [], outcome: 'schema_invalid' });
       }
     }
-    const pairs = valid.map(r => [r.expected.routineContribution, r.actual.routineContribution] as const);
-    const labels = [...new Set(pairs.flat())];
-    const macroF1 = labels.length ? average(labels.map(label => {
-      const tp = pairs.filter(([gold, actual]) => gold === label && actual === label).length;
-      const fp = pairs.filter(([gold, actual]) => gold !== label && actual === label).length;
-      const fn = pairs.filter(([gold, actual]) => gold === label && actual !== label).length;
-      return 2 * tp / (2 * tp + fp + fn);
-    })) : null;
+    const macroF1 = computeMacroF1(valid.map(r => [r.expected.routineContribution, r.actual.routineContribution] as const));
     const brierRows = valid.filter(r => r.probabilities);
     const byCase = ids.map(id => valid.filter(row => row.id === id).map(row => row.actual));
     const stabilityPairs = byCase.flatMap(outputs => outputs.flatMap((a, i) => outputs.slice(i + 1).map(b => Number(JSON.stringify(a) === JSON.stringify(b)))));

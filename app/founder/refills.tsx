@@ -13,6 +13,7 @@ import * as Haptics from 'expo-haptics';
 import { colors, typography, spacing, radii, shadows } from '@/src/constants/theme';
 import { useRoutineStore } from '@/src/stores/routineStore';
 import { Button } from '@/src/components/ui/Button';
+import { ScreenHeader } from '@/src/components/ui/ScreenHeader';
 
 export default function FounderRefillsScreen() {
   const router = useRouter();
@@ -29,19 +30,7 @@ export default function FounderRefillsScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.backButton}
-          accessible={true}
-          accessibilityLabel="Back to operations queue"
-        >
-          <Text style={styles.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.screenTitle}>Refill Fulfillment</Text>
-        <View style={{ width: 50 }} />
-      </View>
+      <ScreenHeader title="Refill Fulfillment" showBack hasBottomDivider />
 
       <ScrollView
         contentContainerStyle={[
@@ -82,7 +71,6 @@ export default function FounderRefillsScreen() {
                 </View>
               )}
 
-              {/* ACTION BUTTONS BASED ON CURRENT STATUS */}
               <View style={styles.actionsRow}>
                 {r.status === 'requested' && (
                   <Button
@@ -124,29 +112,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.canvas,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle,
-  },
-  backButton: {
-    paddingVertical: spacing.xs,
-  },
-  backText: {
-    fontSize: typography.sizes.bodyRegular,
-    color: colors.brand,
-    fontWeight: typography.weights.semibold,
-  },
-  screenTitle: {
-    fontSize: typography.sizes.sectionTitle,
-    fontWeight: typography.weights.bold,
-    color: colors.ink,
   },
   scrollContent: {
     paddingHorizontal: spacing.lg,

@@ -35,6 +35,3 @@ export function isRemoteServiceEnabled(): boolean {
 export function setDeriveService(service: IDeriveService | null) {
   serviceInstance = service;
 }
-
-export * from '../contracts/DeriveService.ts';
-export * from '../domain/types.ts';

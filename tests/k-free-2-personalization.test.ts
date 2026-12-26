@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import {
   createPersonalizationDraft,
   toggleGoal,
-  completePersonalization,
   nextPersonalizationStep,
   toggleTreatment,
 } from '../src/presentation/personalization/draft.ts';
@@ -24,7 +23,7 @@ test('K-FREE-2: skipped questions remain unknown in completion output', () => {
   assert.equal(nextPersonalizationStep('goals'), 'behavior');
   assert.equal(nextPersonalizationStep('behavior'), 'context');
   assert.equal(nextPersonalizationStep('context'), 'complete');
-  assert.deepEqual(completePersonalization(draft), {
+  assert.deepEqual(createPersonalizationDraft(draft), {
     goals: [], skinBehavior: null, reactivity: null, treatments: [],
     treatmentStatus: 'unanswered', sensitivityOrAllergy: null,
     knownSensitivities: [], pregnancy: null,
@@ -36,7 +35,7 @@ test('K2/S2: choosing none remains distinct from leaving treatments unanswered',
   assert.equal(unanswered.treatmentStatus, 'unanswered');
   assert.deepEqual(unanswered.treatments, []);
   const none = { ...unanswered, treatmentStatus: 'none' as const };
-  assert.equal(completePersonalization(none).treatmentStatus, 'none');
+  assert.equal(createPersonalizationDraft(none).treatmentStatus, 'none');
   assert.deepEqual(toggleTreatment(none, 'retinoids'), {
     ...none, treatmentStatus: 'reported', treatments: ['retinoids'],
   });
@@ -45,7 +44,7 @@ test('K2/S2: choosing none remains distinct from leaving treatments unanswered',
 test('K-FREE-2: an explicit privacy choice stays distinct from an unanswered pregnancy question', () => {
   const draft = createPersonalizationDraft();
   assert.equal(draft.pregnancy, null);
-  assert.equal(completePersonalization({ ...draft, pregnancy: 'prefer_not_to_say' }).pregnancy, 'prefer_not_to_say');
+  assert.equal(createPersonalizationDraft({ ...draft, pregnancy: 'prefer_not_to_say' }).pregnancy, 'prefer_not_to_say');
 });
 
 test('K-FREE-2: editing starts from a copy and treatment choices toggle without affecting the source', () => {

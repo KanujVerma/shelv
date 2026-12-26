@@ -10,7 +10,7 @@ import { Button } from '../../ui/Button';
 import { Icon, type IconName } from '../../ui/Icon';
 
 export interface CheckResultContentProps {
-  input: CheckResultContentInput; expanded?: boolean; continuous?: boolean; showIdentity?: boolean;
+  input: CheckResultContentInput; showIdentity?: boolean;
   section?: 'summary' | 'findings' | 'all'; onNextStep?: (step: DecisionNextStep) => void;
   onPersonalize?: () => void; onOpenSource?: (url: string) => void;
 }

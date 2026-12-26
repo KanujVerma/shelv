@@ -27,7 +27,11 @@ export class CookieAdvisorSession {
                 });
                 this._channel.unref?.();
             } catch {}
-            this._storageChanged = event => { if (event.key === this._logoutKey && event.newValue === '1') { this._logoutPending = true; this._end(); } };
+            this._storageChanged = event => {
+                if (event.key !== this._logoutKey) return;
+                if (event.newValue === '1') { this._logoutPending = true; this._end(); }
+                else if (event.newValue === null) { this._logoutPending = false; }
+            };
             globalThis.addEventListener?.('storage', this._storageChanged);
         }
     }

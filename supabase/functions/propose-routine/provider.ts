@@ -1,7 +1,16 @@
 // Provider-Neutral Routine Intelligence Provider Factory & Registry
 // Part of DERIVE I1-B2.2: Provider-Neutral Intelligence Boundary, Catalog Provenance & Trust Closure
 
-declare const Deno: any;
+type RuntimeConfigClient = {
+  from(table: string): {
+    select(columns: string): {
+      eq(column: string, value: string): {
+        maybeSingle(): PromiseLike<{ data: { value?: string } | null }>;
+      };
+    };
+  };
+};
+declare const Deno: { env: { get(key: string): string | undefined } } | undefined;
 
 import type { RoutineIntelligenceProvider } from './types.ts';
 import { FixtureRoutineProvider } from './fixture-provider.ts';
@@ -18,7 +27,7 @@ export type { RoutineIntelligenceProvider } from './types.ts';
  * 3. If unconfigured or empty, returns null (fails closed with MODEL_UNAVAILABLE).
  * 4. Never defaults to any commercial provider while the architecture decision remains open.
  */
-export async function resolveRoutineProvider(supabaseAdmin?: any): Promise<RoutineIntelligenceProvider | null> {
+export async function resolveRoutineProvider(supabaseAdmin?: RuntimeConfigClient): Promise<RoutineIntelligenceProvider | null> {
   let providerName = '';
 
   // 1. Check process environment (highest precedence in production)
@@ -39,8 +48,9 @@ export async function resolveRoutineProvider(supabaseAdmin?: any): Promise<Routi
       if (data?.value) {
         providerName = data.value.trim().toLowerCase();
       }
-    } catch (e: any) {
-      console.error('[propose-routine] Error querying server_runtime_config:', e?.message || e);
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : String(e);
+      console.error('[propose-routine] Error querying server_runtime_config:', message);
     }
   }
 

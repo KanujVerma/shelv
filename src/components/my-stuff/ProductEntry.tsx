@@ -7,7 +7,8 @@ import { QuestionGroup } from '@/src/components/ui/QuestionGroup';
 import { Screen } from '@/src/components/ui/Screen';
 import { colors, radii, spacing, typography } from '@/src/constants/theme';
 import type { FreeSavedProduct } from '@/src/contracts/FreeContext';
-import { createProductEntryController, getProductEntryOwner } from '@/src/presentation/my-stuff/myStuffRemote';
+import { createProductEntryController } from '@/src/presentation/my-stuff/myStuffRemote';
+import { currentCustomerOwner } from '@/src/presentation/personal-decision/customerGateway';
 import { useAuthStore } from '@/src/stores/authStore';
 import { useFreeAccessStore } from '@/src/stores/freeAccessStore';
 import type { ProductEntryController } from '@/src/presentation/my-stuff/productEntry';
@@ -25,12 +26,12 @@ export function ProductEntry({ ownerId, onSaved, onClose, controller: suppliedCo
   const [controller] = useState(() => suppliedController ?? createProductEntryController());
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   useEffect(() => {
-    const sync = () => controller.setOwner(ownerId && getProductEntryOwner() === ownerId ? ownerId : null);
+    const sync = () => controller.setOwner(ownerId && currentCustomerOwner() === ownerId ? ownerId : null);
     sync();
     const stopAuth = useAuthStore.subscribe(sync), stopAccess = useFreeAccessStore.subscribe(sync);
     return () => { stopAuth(); stopAccess(); controller.setOwner(null); };
   }, [controller, ownerId]);
-  const current = !!ownerId && state.ownerId === ownerId && getProductEntryOwner() === ownerId;
+  const current = !!ownerId && state.ownerId === ownerId && currentCustomerOwner() === ownerId;
   if (!current || state.status === 'unavailable') return <Screen scrollable>
     <Text style={styles.title}>Add product</Text>
     <Text style={styles.copy}>Saving products is unavailable in this session.</Text>
@@ -40,7 +41,7 @@ export function ProductEntry({ ownerId, onSaved, onClose, controller: suppliedCo
   const product = state.draft.product;
   const manual = product && !product.productId ? product : null;
   const save = () => { void controller.save().then(saved => {
-    if (saved && controller.getState().ownerId === ownerId && getProductEntryOwner() === ownerId) controller.deliverAcknowledgement(saved, onSaved);
+    if (saved && controller.getState().ownerId === ownerId && currentCustomerOwner() === ownerId) controller.deliverAcknowledgement(saved, onSaved);
   }); };
   return <Screen scrollable>
     <Text style={styles.title}>Add product</Text>

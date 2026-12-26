@@ -128,8 +128,10 @@ async function recordCheck(admin: SupabaseClient, userId: string,
     caseId = found.id;
     resolutionState = found.resolution_state;
     if (found.product_id) product = await catalogProduct(admin, found.product_id);
+  } else if (request.productId) {
+    product = await catalogProduct(admin, request.productId);
   } else {
-    product = await catalogProduct(admin, request.productId!);
+    throw new ServiceError('INVALID_PAYLOAD', 'Product or Check reference is required', 400);
   }
   const values = {
     resolution_case_id: caseId, product_id: product?.product_id ?? null,

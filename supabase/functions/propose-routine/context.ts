@@ -77,55 +77,46 @@ export function assembleCanonicalContext(
     };
   }
 
-  // 1. Primary Goal (Required)
-  const primaryGoal = skinProfile?.primary_goal || payloadSnapshot?.primaryGoal;
-  if (!primaryGoal || !ALLOWED_PRIMARY_GOALS.has(primaryGoal)) {
-    return {
-      valid: false,
-      code: 'INTAKE_CONTEXT_INVALID',
-      error: `Invalid or missing primaryGoal '${primaryGoal}'. Must be one of canonical goals.`,
-    };
-  }
+  const requireEnum = <T extends string>(
+    field: string,
+    value: unknown,
+    allowed: Set<string>,
+  ): { ok: true; value: T } | { ok: false; result: ContextAssemblyResult } => {
+    if (typeof value !== 'string' || !allowed.has(value)) {
+      return {
+        ok: false,
+        result: {
+          valid: false,
+          code: 'INTAKE_CONTEXT_INVALID',
+          error: `Invalid or missing ${field} '${value}'. Must be one of canonical values.`,
+        },
+      };
+    }
+    return { ok: true, value: value as T };
+  };
+  const pickArray = (primary: unknown, fallback: unknown): unknown[] =>
+    Array.isArray(primary) ? primary : Array.isArray(fallback) ? fallback : [];
 
-  // 2. Routine Complexity (Required)
-  const routineComplexity = skinProfile?.routine_complexity || payloadSnapshot?.routineComplexity;
-  if (!routineComplexity || !ALLOWED_COMPLEXITY.has(routineComplexity)) {
-    return {
-      valid: false,
-      code: 'INTAKE_CONTEXT_INVALID',
-      error: `Invalid or missing routineComplexity '${routineComplexity}'. Must be one of canonical complexity levels.`,
-    };
-  }
+  const primaryGoalRes = requireEnum<Goal>('primaryGoal', skinProfile?.primary_goal || payloadSnapshot?.primaryGoal, ALLOWED_PRIMARY_GOALS);
+  if (!primaryGoalRes.ok) return primaryGoalRes.result;
+  const primaryGoal = primaryGoalRes.value;
 
-  // 3. Product Cost Preference (Required - Fail closed, no silent default)
-  const costPreference = skinProfile?.cost_preference || payloadSnapshot?.costPreference;
-  if (!costPreference || !ALLOWED_COST.has(costPreference)) {
-    return {
-      valid: false,
-      code: 'INTAKE_CONTEXT_INVALID',
-      error: `Invalid or missing costPreference '${costPreference}'. Must be one of canonical cost preferences.`,
-    };
-  }
+  const complexityRes = requireEnum<RoutineComplexity>('routineComplexity', skinProfile?.routine_complexity || payloadSnapshot?.routineComplexity, ALLOWED_COMPLEXITY);
+  if (!complexityRes.ok) return complexityRes.result;
+  const routineComplexity = complexityRes.value;
 
-  // 4. Midday Feel (Required - Fail closed, no silent default)
-  const middayFeel = skinProfile?.midday_feel || payloadSnapshot?.middayFeel;
-  if (!middayFeel || !ALLOWED_MIDDAY_FEEL.has(middayFeel)) {
-    return {
-      valid: false,
-      code: 'INTAKE_CONTEXT_INVALID',
-      error: `Invalid or missing middayFeel '${middayFeel}'. Must be one of canonical midday feel values.`,
-    };
-  }
+  const costRes = requireEnum<ProductCostPreference>('costPreference', skinProfile?.cost_preference || payloadSnapshot?.costPreference, ALLOWED_COST);
+  if (!costRes.ok) return costRes.result;
+  const costPreference = costRes.value;
 
-  // 5. Secondary Goals (All must be canonical goals)
-  const rawSecondary = Array.isArray(skinProfile?.secondary_goals)
-    ? skinProfile.secondary_goals
-    : Array.isArray(payloadSnapshot?.secondaryGoals)
-    ? payloadSnapshot.secondaryGoals
-    : [];
+  const middayRes = requireEnum<MiddayFeel>('middayFeel', skinProfile?.midday_feel || payloadSnapshot?.middayFeel, ALLOWED_MIDDAY_FEEL);
+  if (!middayRes.ok) return middayRes.result;
+  const middayFeel = middayRes.value;
+
+  const rawSecondary = pickArray(skinProfile?.secondary_goals, payloadSnapshot?.secondaryGoals);
 
   for (const g of rawSecondary) {
-    if (!ALLOWED_PRIMARY_GOALS.has(g)) {
+    if (typeof g !== 'string' || !ALLOWED_PRIMARY_GOALS.has(g)) {
       return {
         valid: false,
         code: 'INTAKE_CONTEXT_INVALID',
@@ -149,6 +140,13 @@ export function assembleCanonicalContext(
       error: `Invalid pregnancyStatus '${rawPregStatus}'.`,
     };
   }
+  if (isPregnant && rawPregStatus !== 'yes') {
+    return {
+      valid: false,
+      code: 'INTAKE_CONTEXT_INVALID',
+      error: `Contradictory pregnancy state: isPregnantOrNursing is true while pregnancyStatus is '${rawPregStatus}'.`,
+    };
+  }
 
   const rawSensStatus = skinProfile?.sensitivities_status || safety.sensitivitiesStatus || 'unanswered';
   if (!ALLOWED_SENSITIVITIES_STATUS.has(rawSensStatus)) {
@@ -160,7 +158,14 @@ export function assembleCanonicalContext(
   }
 
   // 7. Confirmed Products (Must have valid non-empty identity, zero fake fallback)
-  const confirmedRaw = payloadSnapshot?.confirmedProducts || skinProfile?.confirmed_products || skinProfile?.confirmedProducts || [];
+  const confirmedRaw = payloadSnapshot?.confirmedProducts ?? skinProfile?.confirmed_products ?? skinProfile?.confirmedProducts ?? [];
+  if (!Array.isArray(confirmedRaw)) {
+    return {
+      valid: false,
+      code: 'INTAKE_CONTEXT_INVALID',
+      error: 'Confirmed shelf products must be an array.',
+    };
+  }
   const confirmedProducts: Array<{
     brand: string;
     name: string;
@@ -171,8 +176,24 @@ export function assembleCanonicalContext(
   }> = [];
 
   for (const p of confirmedRaw) {
-    const brand = (p.brand || p.detectedBrand || '').trim();
-    const name = (p.name || p.detectedName || p.productName || '').trim();
+    if (!p || typeof p !== 'object' || Array.isArray(p)) {
+      return {
+        valid: false,
+        code: 'INTAKE_CONTEXT_INVALID',
+        error: 'Confirmed shelf product entry must be an object.',
+      };
+    }
+    const rawBrand = p.brand ?? p.detectedBrand ?? '';
+    const rawName = p.name ?? p.detectedName ?? p.productName ?? '';
+    if (typeof rawBrand !== 'string' || typeof rawName !== 'string') {
+      return {
+        valid: false,
+        code: 'INTAKE_CONTEXT_INVALID',
+        error: 'Confirmed shelf product brand and name must be strings.',
+      };
+    }
+    const brand = rawBrand.trim();
+    const name = rawName.trim();
 
     if (!brand || !name) {
       return {
@@ -182,7 +203,7 @@ export function assembleCanonicalContext(
       };
     }
 
-    const rawCat = (p.category || 'other').toLowerCase();
+    const rawCat = typeof p.category === 'string' ? p.category.toLowerCase() : 'other';
     const category = VALID_CATEGORIES.has(rawCat) ? (rawCat as ProductCategory) : 'other';
 
     confirmedProducts.push({
@@ -207,16 +228,8 @@ export function assembleCanonicalContext(
     isPregnantOrNursing: isPregnant,
     pregnancyStatus: rawPregStatus as 'yes' | 'no' | 'prefer_not_to_say' | 'unanswered',
     sensitivitiesStatus: rawSensStatus as 'none_known' | 'reported' | 'unanswered',
-    knownSensitivities: Array.isArray(skinProfile?.known_sensitivities)
-      ? skinProfile.known_sensitivities
-      : Array.isArray(safety.knownSensitivities)
-      ? safety.knownSensitivities
-      : [],
-    activePrescriptions: Array.isArray(skinProfile?.active_prescriptions)
-      ? skinProfile.active_prescriptions
-      : Array.isArray(payloadSnapshot?.activePrescriptions)
-      ? payloadSnapshot.activePrescriptions
-      : [],
+    knownSensitivities: pickArray(skinProfile?.known_sensitivities, safety.knownSensitivities) as string[],
+    activePrescriptions: pickArray(skinProfile?.active_prescriptions, payloadSnapshot?.activePrescriptions) as string[],
     confirmedProducts,
     productReactions: Array.isArray(payloadSnapshot?.productReactions) ? payloadSnapshot.productReactions : [],
     formulaSnapshots: Array.isArray(payloadSnapshot?.formulaSnapshots) ? payloadSnapshot.formulaSnapshots : [],

@@ -54,19 +54,3 @@ export function resolveAskDisplayBanner(
 
   return null;
 }
-
-/**
- * Resolves the service domain context for an Ask message.
- *
- * Returns strictly the full typed ProductScanResult from transient store or explicit override.
- * Route query strings are deliberately excluded so partial strings are never passed as synthetic domain records.
- */
-export function resolveAskServiceContext(
-  transientStoreProduct: ProductScanResult | null,
-  overrideContext?: ProductScanResult
-): ProductScanResult | undefined {
-  if (overrideContext !== undefined) {
-    return overrideContext;
-  }
-  return transientStoreProduct || undefined;
-}

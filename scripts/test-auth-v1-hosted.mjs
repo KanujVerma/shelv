@@ -142,8 +142,10 @@ try {
   await deleteAccount(accounts[0]);
   const goneA = await first.from('profiles').select('id').eq('id', accounts[0].id);
   const goneB = await second.from('profiles').select('id').eq('id', accounts[1].id);
-  assert.deepEqual(goneA.data ?? [], []);
-  assert.deepEqual(goneB.data ?? [], []);
+  assert.ifError(goneA.error);
+  assert.ifError(goneB.error);
+  assert.deepEqual(goneA.data, []);
+  assert.deepEqual(goneB.data, []);
   console.log('Hosted AUTH-V1: disposable cleanup PASS');
 } catch (error) {
   const failed = [];

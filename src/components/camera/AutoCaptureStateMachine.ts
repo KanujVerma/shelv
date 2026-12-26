@@ -247,6 +247,17 @@ export class AutoCaptureStateMachine {
       };
     }
 
+    if (this.state === 'AUTO_CAPTURE') {
+      return {
+        state: 'AUTO_CAPTURE',
+        feedback: 'ready',
+        feedbackMessage: 'Capturing...',
+        isReady: true,
+        holdProgress: 1.0,
+        shouldTriggerCapture: false,
+      };
+    }
+
     const evaluation = evaluateFrameCriteria(
       metrics,
       this.config.targetAngle,

@@ -7,16 +7,24 @@ import {mapConciergeClientViewV2} from '../source/src/contracts/ConciergePresent
 import {validateDraft} from '../../site/advisor/model.js';
 import {createSyntheticClientRequests} from '../../site/preview/synthetic-requests.js';
 
-const fixture=()=>JSON.parse(readFileSync(new URL('../source/tests/fixtures/concierge-maya.json',import.meta.url),'utf8'));
+type MayaFixture = {
+ presentation: {
+  baselineRoutine: Array<{ id: string; kind: string; slot?: string; product?: { id: string } }>;
+  categoryCards: Array<{ id: string; kind: string; slot?: string; recommendationId: string | null; currentProduct: { id: string } | null; proposedProduct: { displayPrice: string | null }; ownerOverride?: boolean }>;
+ };
+ recommendations: Array<{ id: string; slot?: string; currentProductId: string | null; priceCents: number | null }>;
+ baseline: unknown;
+};
+const fixture=():MayaFixture=>JSON.parse(readFileSync(new URL('../source/tests/fixtures/concierge-maya.json',import.meta.url),'utf8'));
 const clientId='00000000-0000-4000-8000-000000000001';
 const draft=(f=fixture())=>({intakeVersion:1,recommendations:f.recommendations,advisorNote:'Synthetic private note',presentation:f.presentation});
 const command=(f=fixture())=>({action:'save_draft_v2',clientId,requestId:'00000000-0000-4000-8000-000000000009',expectedRevision:1,...draft(f)});
 for(const kind of ['replace','finish_then_replace'])for(const boundary of ['absent-slot','wrong-current','colliding-id','capacity'])test(`${kind} rejects ${boundary} baseline bypass in operations and advisor preflight`,()=>{
- const f=fixture();let card=f.presentation.categoryCards.find((c:any)=>c.kind==='addition');
- let item=f.recommendations.find((r:any)=>r.id===card.recommendationId);
+ const f=fixture();let card=f.presentation.categoryCards.find((c)=>c.kind==='addition')!;
+ let item=f.recommendations.find((r)=>r.id===card.recommendationId)!;
  if(boundary==='wrong-current'){card=f.presentation.categoryCards[0];item=f.recommendations[0];}
- card.kind=kind;card.currentProduct=structuredClone(f.presentation.baselineRoutine.find((s:any)=>s.kind==='product'&&(boundary!=='wrong-current'||s.slot==='cleanser')).product);
- item.currentProductId=card.currentProduct.id;
+ card.kind=kind;card.currentProduct=structuredClone(f.presentation.baselineRoutine.find((s)=>s.kind==='product'&&(boundary!=='wrong-current'||s.slot==='cleanser'))!.product!);
+ item.currentProductId=card.currentProduct!.id;
  if(boundary==='colliding-id')card.id='maya-water-rinse';
  if(boundary==='capacity')while(f.presentation.baselineRoutine.length<50)f.presentation.baselineRoutine.push({...structuredClone(f.presentation.baselineRoutine[0]),id:'synthetic-capacity-'+f.presentation.baselineRoutine.length});
  assert.throws(()=>buildConciergeRpc(command(f),clientId),/invalid_input/);
@@ -43,14 +51,14 @@ test('legacy save continues rejecting nullable current product',()=>{
  assert.throws(()=>buildConciergeRpc({...legacy,action:'save_draft'},clientId),/invalid_input/);
 });
 for(const [name,mutate] of [
- ['addition cannot replace an existing baseline slot',(f:any)=>{f.presentation.categoryCards.find((c:any)=>c.kind==='addition').slot='cleanser';f.recommendations.find((r:any)=>r.currentProductId===null).slot='cleanser';f.presentation.categoryCards=f.presentation.categoryCards.filter((c:any)=>c.id!=='maya-card-cleanser');}],
- ['addition cannot claim a current product',(f:any)=>{f.presentation.categoryCards.find((c:any)=>c.kind==='addition').currentProduct=f.presentation.baselineRoutine[1].product;}],
- ['optional must match authoritative baseline',(f:any)=>{f.presentation.categoryCards[0].currentProduct.id='wrong-current';f.recommendations[0].currentProductId='wrong-current';}],
- ['purchase reference price must be present',(f:any)=>{f.presentation.categoryCards[0].proposedProduct.displayPrice=null;}],
- ['reference cards cannot create purchase obligations',(f:any)=>{f.presentation.categoryCards.find((c:any)=>c.kind==='pause').recommendationId='illicit';}],
- ['prices remain integer cents',(f:any)=>{f.recommendations[0].priceCents=null;}],
- ['unknown fields remain rejected',(f:any)=>{f.presentation.categoryCards[0].ownerOverride=true;}],
- ['additions cannot exceed the active routine projection bound',(f:any)=>{const step=f.presentation.baselineRoutine[0];while(f.presentation.baselineRoutine.length<50)f.presentation.baselineRoutine.push({...structuredClone(step),id:'extra-'+f.presentation.baselineRoutine.length});}],
+ ['addition cannot replace an existing baseline slot',(f:MayaFixture)=>{f.presentation.categoryCards.find((c)=>c.kind==='addition')!.slot='cleanser';f.recommendations.find((r)=>r.currentProductId===null)!.slot='cleanser';f.presentation.categoryCards=f.presentation.categoryCards.filter((c)=>c.id!=='maya-card-cleanser');}],
+ ['addition cannot claim a current product',(f:MayaFixture)=>{f.presentation.categoryCards.find((c)=>c.kind==='addition')!.currentProduct=f.presentation.baselineRoutine[1].product!;}],
+ ['optional must match authoritative baseline',(f:MayaFixture)=>{f.presentation.categoryCards[0].currentProduct!.id='wrong-current';f.recommendations[0].currentProductId='wrong-current';}],
+ ['purchase reference price must be present',(f:MayaFixture)=>{f.presentation.categoryCards[0].proposedProduct.displayPrice=null;}],
+ ['reference cards cannot create purchase obligations',(f:MayaFixture)=>{f.presentation.categoryCards.find((c)=>c.kind==='pause')!.recommendationId='illicit';}],
+ ['prices remain integer cents',(f:MayaFixture)=>{f.recommendations[0].priceCents=null;}],
+ ['unknown fields remain rejected',(f:MayaFixture)=>{f.presentation.categoryCards[0].ownerOverride=true;}],
+ ['additions cannot exceed the active routine projection bound',(f:MayaFixture)=>{const step=f.presentation.baselineRoutine[0];while(f.presentation.baselineRoutine.length<50)f.presentation.baselineRoutine.push({...structuredClone(step),id:'extra-'+f.presentation.baselineRoutine.length});}],
 ] as const)test(name,()=>{
  const f=fixture();mutate(f);assert.throws(()=>buildConciergeRpc(command(f),clientId),/invalid_input/);
 });

@@ -107,8 +107,11 @@ export function inferIngredientSignals({
   const signals: IngredientSignal[] = [];
 
   // 3. Process explicit confirmed allergies first
+  const seenAllergies = new Set<string>();
   confirmedAllergies.forEach((allergy) => {
     const norm = normalizeIngredient(allergy);
+    if (!norm || seenAllergies.has(norm)) return;
+    seenAllergies.add(norm);
     signals.push({
       ingredientId: `ing_${norm}`,
       ingredientName: allergy.trim(),
@@ -151,9 +154,9 @@ export function inferIngredientSignals({
       confidence = 'suspected_sensitivity';
       rationale = `Present in a product associated with a severe reaction (${cand.supportingReactionIds.length} incident), with no documented tolerated exposure.`;
     } else {
-      // 1 reaction product, no strong overlap
+      // Single reaction product or limited tolerated overlap
       confidence = 'weak_signal';
-      rationale = `Present in 1 reaction product alongside multiple other ingredients. Insufficient evidence to isolate as sole cause.`;
+      rationale = `Present in ${reactionProductCount} reaction product(s) alongside multiple other ingredients. Insufficient evidence to isolate as sole cause.`;
     }
 
     signals.push({
@@ -183,6 +186,9 @@ export function explainIngredientCaution(signal: IngredientSignal): string {
   }
   if (signal.contradictoryToleranceEvidence.length > 0) {
     return `Under observation: present in a past reaction product, but also tolerated in ${signal.contradictoryToleranceEvidence[0].productName}.`;
+  }
+  if (signal.confidence === 'weak_signal') {
+    return `Weak association with ${signal.ingredientName} based on limited reaction evidence.`;
   }
   return `Suspected sensitivity to ${signal.ingredientName} based on past reaction.`;
 }

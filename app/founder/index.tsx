@@ -15,7 +15,7 @@ import { Button } from '@/src/components/ui/Button';
 export default function FounderDashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { refillRequests, routine } = useRoutineStore();
+  const { refillRequests } = useRoutineStore();
 
   const betaCustomers = [
     {
@@ -25,7 +25,6 @@ export default function FounderDashboardScreen() {
       goal: 'Breakouts',
       status: 'Routine Approved',
       onboarding: 'Complete',
-      routineVersion: 1,
     },
     {
       id: 'c2',
@@ -34,7 +33,6 @@ export default function FounderDashboardScreen() {
       goal: 'Barrier Repair & Dryness',
       status: 'Awaiting Routine Approval',
       onboarding: 'Complete',
-      routineVersion: 1,
       needsAttention: true,
     },
     {
@@ -44,7 +42,6 @@ export default function FounderDashboardScreen() {
       goal: 'Texture & Oiliness',
       status: 'Assisted Setup Requested',
       onboarding: 'Step 6 (Shelf)',
-      routineVersion: 0,
       needsAttention: true,
     },
   ];

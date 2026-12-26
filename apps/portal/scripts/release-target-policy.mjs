@@ -1,8 +1,8 @@
-const demand = (condition, message) => { if (!condition) throw new Error(message); };
+export const demand = (condition, message) => { if (!condition) throw new Error(message); };
 const stable = value => value && typeof value === 'object' && !Array.isArray(value)
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])]))
   : Array.isArray(value) ? value.map(stable) : value;
-const same = (left, right) => JSON.stringify(stable(left)) === JSON.stringify(stable(right));
+export const same = (left, right) => JSON.stringify(stable(left)) === JSON.stringify(stable(right));
 const historicalRoutes = ['/api/client/*', '/api/advisor/*'];
 const walkthroughRoutes = [...historicalRoutes, '/api/walkthroughs/*'];
 const walkthroughMigrations = [

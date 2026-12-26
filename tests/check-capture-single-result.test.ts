@@ -10,7 +10,7 @@ function capture(initial: Record<string, unknown>, onEvidenceReady: (handoff: Ca
     'react-native': { View: 'View', Text: 'Text', Image: 'Image', Pressable: 'Pressable', ScrollView: 'ScrollView', KeyboardAvoidingView: 'View',
       ActivityIndicator: 'ActivityIndicator', Platform: { OS: 'ios' }, PanResponder: { create: () => ({ panHandlers: {} }) },
       LayoutAnimation: { configureNext() {}, Types: { easeInEaseOut: '' }, Properties: { opacity: '' } },
-      Keyboard: { dismiss() {} }, Linking: { openSettings() {} }, useWindowDimensions: () => ({ height: 844 }), StyleSheet: { create: (x: any) => x } },
+      Keyboard: { dismiss() {} }, Linking: { openSettings() {} }, useWindowDimensions: () => ({ height: 844 }), StyleSheet: { create: <T>(x: T): T => x } },
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: true }, () => {}] },
     'expo-blur': { BlurView: 'BlurView' },
     'expo-haptics': { notificationAsync: async () => {}, selectionAsync: async () => {}, impactAsync: async () => {},

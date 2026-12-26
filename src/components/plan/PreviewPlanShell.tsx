@@ -19,12 +19,12 @@ import { Button } from '../ui/Button';
 export function PreviewPlanShell() {
   const insets = useSafeAreaInsets();
   const ownerId = useAuthStore((state) => state.sessionUserId);
-  const controller = useRef(createManagedWaitlistController({
+  const [controller] = useState(() => createManagedWaitlistController({
     store: createLiveWaitlistStore(),
     track(event) {
       createProductAnalytics().track(event, { source: 'plan' });
     },
-  })).current;
+  }));
   const [record, setRecord] = useState<WaitlistRecord>({ status: 'none' });
   const [working, setWorking] = useState<'join' | 'leave' | null>(null);
   const [failed, setFailed] = useState(false);
@@ -53,7 +53,7 @@ export function PreviewPlanShell() {
   }, [controller, ownerId]);
 
   const run = (action: 'join' | 'leave') => {
-    const currentTicket = ticket.current;
+    const currentTicket = ++ticket.current;
     const expectedOwner = ownerId;
     setWorking(action);
     setFailed(false);

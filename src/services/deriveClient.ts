@@ -14,7 +14,6 @@
 
 import { useState, useCallback } from 'react';
 import { getDeriveService, isRemoteServiceEnabled } from './DeriveService.ts';
-export { getDeriveService, isRemoteServiceEnabled };
 export const isRemoteMode = isRemoteServiceEnabled;
 import type { IDeriveService } from '../contracts/DeriveService.ts';
 import type {
@@ -33,9 +32,6 @@ import type {
   RoutinePlan,
   UserProduct,
   RoutineProposalResult,
-  SkinState,
-  IrritationLevel,
-  AdherenceLevel,
   HostedMembershipSession,
 } from '../domain/types.ts';
 import { useRoutineStore } from '../stores/routineStore.ts';
@@ -47,13 +43,6 @@ import { getCustomerErrorMessage } from '../utils/customerErrors.ts';
 import { publicEnvironment } from '../config/environment.ts';
 import { elevateRemoteStagingBetaAccess } from './freeBetaAccess.ts';
 import { clearManagedClientState } from './memberCache.ts';
-
-/**
- * Direct service accessor for programmatic operations
- */
-export function getClientService(): IDeriveService {
-  return getDeriveService();
-}
 
 /**
  * Resolves and validates active or explicitly provided user ID for client operations.
@@ -305,19 +294,6 @@ export async function hydrateProgress(userId?: string): Promise<ProgressData> {
 
   return progress;
 }
-
-/**
- * @deprecated Compatibility wrapper over hydratePlanState.
- *
- * Routine and UserProduct state must always be hydrated atomically.
- * Do not call this to perform independent routine-only reads; use hydratePlanState() directly.
- * Kept for backward compatibility with existing non-critical call sites.
- */
-export async function hydrateRoutine(userId?: string): Promise<RoutinePlan | null> {
-  const result = await hydratePlanState(userId);
-  return result?.routine ?? null;
-}
-
 
 const inFlightHydrations = new Map<
   string,
@@ -627,7 +603,7 @@ export async function resolveCustomerBootstrap(
   options: { refresh?: boolean } = {},
 ): Promise<CustomerBootstrapState | null> {
   const bootstrapStore = useBootstrapStore.getState();
-  const trimmed = typeof userId === 'string' ? userId.trim() : '';
+  const trimmed = userId.trim();
 
   if (!trimmed) {
     bootstrapStore.setError(getCustomerErrorMessage('bootstrap'));
@@ -719,7 +695,7 @@ export async function resolveCustomerBootstrap(
     }
 
     return resolvedState;
-  } catch (err: any) {
+  } catch (err) {
     console.warn('resolveCustomerBootstrap failed:', err);
 
     // Freshness check: verify attempt and identity before committing ERROR
@@ -747,7 +723,7 @@ const inFlightBootstrapRefreshes = new Map<string, Promise<CustomerBootstrapStat
 
 /** Deduplicate foreground, checkout-return, and explicit membership refreshes. */
 export function refreshCustomerBootstrap(userId: string): Promise<CustomerBootstrapState | null> {
-  const id = typeof userId === 'string' ? userId.trim() : '';
+  const id = userId.trim();
   const existing = inFlightBootstrapRefreshes.get(id);
   if (existing) return existing;
   const request = resolveCustomerBootstrap(id, { refresh: true });
@@ -766,151 +742,74 @@ export function clearInFlightBootstrapRefreshes(): void {
 // 2. REACT HOOKS WITH ASYNC / ERROR STATES
 // ==========================================
 
-export function useOnboardingSubmission() {
-  const [isBuilding, setIsBuilding] = useState(false);
+function useDeriveAction<TArgs extends unknown[], TResult>(
+  action: (...args: TArgs) => Promise<TResult>,
+  errorDomain: Parameters<typeof getCustomerErrorMessage>[0],
+  label: string
+) {
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const submit = useCallback(async (payload: OnboardingPayload): Promise<OnboardingResult | null> => {
-    setIsBuilding(true);
+  const run = useCallback(async (...args: TArgs): Promise<TResult | null> => {
+    setPending(true);
     setError(null);
     try {
-      const result = await submitOnboarding(payload);
-      return result;
-    } catch (err: any) {
-      console.warn('submitOnboarding error:', err);
-      const message = getCustomerErrorMessage('onboarding');
-      setError(message);
+      return await action(...args);
+    } catch (err) {
+      console.warn(`${label} error:`, err);
+      setError(getCustomerErrorMessage(errorDomain));
       return null;
     } finally {
-      setIsBuilding(false);
+      setPending(false);
     }
-  }, []);
+  }, [action, errorDomain, label]);
 
   const clearError = useCallback(() => setError(null), []);
 
+  return { run, pending, error, clearError };
+}
+
+export function useOnboardingSubmission() {
+  const { run: submit, pending: isBuilding, error, clearError } = useDeriveAction(
+    submitOnboarding,
+    'onboarding',
+    'submitOnboarding'
+  );
   return { submit, isBuilding, error, clearError };
 }
 
 export function useAskDeriveQuery() {
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const ask = useCallback(
-    async (
-      question: string,
-      activeContext?: {
-        scannedProduct?: ProductScanResult;
-        currentStepId?: string;
-        photoAttachmentUri?: string;
-      }
-    ): Promise<AskResponse | null> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const response = await askQuestion(question, activeContext);
-        return response;
-      } catch (err: any) {
-        console.warn('askQuestion error:', err);
-        const message = getCustomerErrorMessage('ask');
-        setError(message);
-        return null;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
+  const { run: ask, pending: isLoading, error, clearError } = useDeriveAction(
+    askQuestion,
+    'ask',
+    'askQuestion'
   );
-
-  const clearError = useCallback(() => setError(null), []);
-
   return { ask, isLoading, error, clearError };
 }
 
 export function useScanProductEvaluation() {
-  const [isEvaluating, setIsEvaluating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const evaluate = useCallback(
-    async (input: ScanProductInput): Promise<ProductScanResult | null> => {
-      setIsEvaluating(true);
-      setError(null);
-      try {
-        const result = await evaluateProduct(input);
-        return result;
-      } catch (err: any) {
-        console.warn('evaluateProduct error:', err);
-        const message = getCustomerErrorMessage('scan');
-        setError(message);
-        return null;
-      } finally {
-        setIsEvaluating(false);
-      }
-    },
-    []
+  const { run: evaluate, pending: isEvaluating, error, clearError } = useDeriveAction(
+    evaluateProduct,
+    'scan',
+    'evaluateProduct'
   );
-
-  const clearError = useCallback(() => setError(null), []);
-
   return { evaluate, isEvaluating, error, clearError };
 }
 
 export function useCheckInMutation() {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = useCallback(
-    async (input: Omit<CheckInInput, 'userId'>): Promise<CheckInResult | null> => {
-      setIsSubmitting(true);
-      setError(null);
-      try {
-        const result = await submitWeeklyCheckIn(input);
-        return result;
-      } catch (err: any) {
-        console.warn('submitWeeklyCheckIn error:', err);
-        const message = getCustomerErrorMessage('checkin');
-        setError(message);
-        return null;
-      } finally {
-        setIsSubmitting(false);
-      }
-    },
-    []
+  const { run: submit, pending: isSubmitting, error, clearError } = useDeriveAction(
+    submitWeeklyCheckIn,
+    'checkin',
+    'submitWeeklyCheckIn'
   );
-
-  const clearError = useCallback(() => setError(null), []);
-
   return { submit, isSubmitting, error, clearError };
 }
 
 export function useRefillMutation() {
-  const [isRequesting, setIsRequesting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const request = useCallback(
-    async (input: {
-      productId: string;
-      productName: string;
-      brand: string;
-      note?: string;
-    }): Promise<RefillRequest | null> => {
-      setIsRequesting(true);
-      setError(null);
-      try {
-        const result = await requestProductRefill(input);
-        return result;
-      } catch (err: any) {
-        console.warn('requestProductRefill error:', err);
-        const message = getCustomerErrorMessage('refill');
-        setError(message);
-        return null;
-      } finally {
-        setIsRequesting(false);
-      }
-    },
-    []
+  const { run: request, pending: isRequesting, error, clearError } = useDeriveAction(
+    requestProductRefill,
+    'refill',
+    'requestProductRefill'
   );
-
-  const clearError = useCallback(() => setError(null), []);
-
   return { request, isRequesting, error, clearError };
 }

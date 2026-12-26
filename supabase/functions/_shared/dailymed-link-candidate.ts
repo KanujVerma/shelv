@@ -1,10 +1,8 @@
 import type { ParsedProductLink } from './product-link-intake.ts';
 import type { ProductLinkLabelCandidate } from '../../../src/contracts/ProductLinkIntake.ts';
 
-export type DailyMedLabelCandidate = ProductLinkLabelCandidate;
-
 export type DailyMedLinkLookup =
-  | { status: 'candidate'; candidate: DailyMedLabelCandidate }
+  | { status: 'candidate'; candidate: ProductLinkLabelCandidate }
   | { status: 'no_match' | 'historical_version_unavailable' | 'rate_limited' | 'unavailable'; candidate: null };
 
 const MAX_RESPONSE_BYTES = 32_768;

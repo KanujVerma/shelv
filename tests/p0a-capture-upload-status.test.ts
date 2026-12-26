@@ -48,8 +48,12 @@ test('status reads only the JWT owner request and exact immutable object, with n
     ['list', target.bucket, `${owner}/free_scan/front_label`, { search: filename, limit: 2 }],
   ]);
   const route = readFileSync(new URL('../supabase/functions/prepare-free-product-evidence/index.ts', import.meta.url), 'utf8');
-  assert.ok(route.indexOf('await authenticate(req)') < route.indexOf('body.operation === "status"'));
-  assert.ok(route.indexOf('return jsonResponse(await readFreeEvidenceStatus') < route.indexOf('admin.rpc('));
+  const authIdx = route.indexOf('await authenticate(req)');
+  const statusBranchIdx = route.indexOf('body.operation === "status"');
+  const returnStatusIdx = route.indexOf('return jsonResponse(await readFreeEvidenceStatus');
+  const rpcIdx = route.indexOf('admin.rpc(');
+  assert.ok(authIdx >= 0 && statusBranchIdx > authIdx);
+  assert.ok(returnStatusIdx >= 0 && rpcIdx > returnStatusIdx);
 });
 
 test('cross-owner and unknown grants are uniformly not found without probing private Storage', async () => {

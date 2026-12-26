@@ -73,13 +73,44 @@ export function trustedRedirectUrl(name: string): string {
   return url.toString();
 }
 
+const MAX_COMMERCE_BODY_BYTES = 10_000;
+
 export async function readCommerceBody(req: Request): Promise<Record<string, unknown>> {
   const contentLength = Number(req.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > 10_000) {
+  if (Number.isFinite(contentLength) && contentLength > MAX_COMMERCE_BODY_BYTES) {
     throw new CommerceError("INVALID_PAYLOAD", "Request is too large", 413);
   }
+  let rawText: string;
+  if (req.body) {
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_COMMERCE_BODY_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new CommerceError("INVALID_PAYLOAD", "Request is too large", 413);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    rawText = new TextDecoder().decode(combined);
+  } else {
+    rawText = "";
+  }
   try {
-    const body = await req.json();
+    const body = JSON.parse(rawText);
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
     return body as Record<string, unknown>;
   } catch {

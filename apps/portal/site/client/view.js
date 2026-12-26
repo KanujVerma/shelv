@@ -7,7 +7,7 @@ import {createClientTaskState} from './task-state.js';
 import {planCheckinContext} from './plan-context.js';
 import {wireProductIngredients} from './product-ingredients.js';
 import {createPreviewDisplayPlan} from '../preview/model.js';
-import {esc,money,title,cartItems} from '../advisor/model.js';
+import {esc,money,cartItems} from '../advisor/model.js';
 import {catalog} from '../advisor/catalog.js';
 import {wireIngredientGuide} from '../advisor/plan-preview.js';
 import {legacyRoutineProductDetail} from './legacy-routine.js';
@@ -20,7 +20,7 @@ const localCalendarDay = (date = new Date()) => `${date.getFullYear()}-${String(
 
 const itemPrice = cents => Number.isSafeInteger(cents) ? money(cents) : 'Price to be confirmed';
 
-export function mountClientPortal(root,{request,mountFeature,onSignOut,clientId=null,preview=false,readOnly=false,draft=null,previewLabel=null,managerPreview=false,avatar='A',capabilities={profile:true},productLabels={},draftState=null,readPaymentStatus=null,readCheckinStatus=null,onReady=null,now=()=>new Date(),showSampleDisclosure=true,manageHistory=true,serviceEnabled=false,tourControl=null,account=null,taskState=null}) {
+export function mountClientPortal(root,{request,mountFeature,onSignOut,clientId=null,preview=false,readOnly=false,draft=null,previewLabel=null,managerPreview=false,capabilities={profile:true},productLabels={},draftState=null,readPaymentStatus=null,readCheckinStatus=null,onReady=null,now=()=>new Date(),showSampleDisclosure=true,manageHistory=true,serviceEnabled=false,tourControl=null,account=null,taskState=null}) {
   let view=null,section='plan',planTab='recommendations',disposed=false,featureCleanup=null,pending=null,busy=false,sequence=0,readyNotified=false,interactionSuspended=false,productRef=null,accountOpen=false,paymentAttention=null,checkinAttention=null;
   const ownsTaskState=!taskState,tasks=taskState||createClientTaskState(),scopeKey=tasks.navigationKey;
   let navigationIndex=0,repairingHistory=false;
@@ -115,7 +115,7 @@ export function mountClientPortal(root,{request,mountFeature,onSignOut,clientId=
     content.innerHTML=`<section id="decisions-view">${!readOnly&&plan.recommendations.length?`<p class="advisor-subtitle client-choice-context">${presentation()?.categoryCards.some(card=>card.kind==='optional_alternative')?'Optional products are included in a quote only if you choose them. Reference prices exclude tax and shipping; confirm the final quote before paying.':'Approve a product to include it in a quote. Reference prices exclude tax and shipping; confirm the final quote before paying.'}</p>`:''}${presentation()?presentationFeedMarkup(presentation(),{reviewed,expanded,readOnly}):recommendationFeedMarkup(plan,{reviewed,expanded,readOnly})}</section>${presentation()?presentationSourcesMarkup(presentation().sources):''}`;
     wireProductIngredients(content,showDialog);
     content.querySelectorAll('[data-plan-card]').forEach(button=>button.onclick=()=>openSection('product',{product:'card:'+button.dataset.planCard,trigger:button}));
-    content.querySelectorAll('[data-category]').forEach(button=>button.onclick=()=>{if(busy||pending)return;content.querySelectorAll('[data-category]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab===button)));const panel=[...content.querySelectorAll('.feed-item')].find(el=>el.id===button.dataset.category+'-panel');panel?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});panel?.focus({preventScroll:true});});
+    content.querySelectorAll('[data-category]').forEach(button=>button.onclick=()=>selectCategory(button.dataset.category));
     if(!readOnly)content.querySelectorAll('[data-review],[data-undo-review],[data-expand]').forEach(button=>button.onclick=()=>{if(busy||pending)return;const key=button.dataset.review||button.dataset.undoReview||button.dataset.expand;if(button.dataset.expand)expanded.has(key)?expanded.delete(key):expanded.add(key);else if(reviewed.has(key)){reviewed.delete(key);expanded.add(key);}else{reviewed.add(key);expanded.delete(key);}render();});
     wireIngredientGuide(content,showDialog,()=>dialog.close());
     if(readOnly)return;
@@ -163,11 +163,12 @@ export function mountClientPortal(root,{request,mountFeature,onSignOut,clientId=
   async function write(command=null) {
     if(readOnly||busy)return;
     if(command){if(pending)return;pending={...command,requestId:crypto.randomUUID(),expectedRevision:view.revision};}
-    busy=true;let saved=false;root.querySelectorAll('.client-decision-footer button,.client-decision-footer input,[data-category],[data-review],[data-undo-review],[data-expand],#client-recommendations,#client-routine,#client-cart').forEach(el=>el.disabled=true);
+    const controls=[...root.querySelectorAll('.client-decision-footer button,.client-decision-footer input,[data-category],[data-review],[data-undo-review],[data-expand],#client-recommendations,#client-routine,#client-cart')];
+    busy=true;let saved=false;controls.forEach(el=>el.disabled=true);
     const notice=$('#client-update-notice');notice.innerHTML='<p class="advisor-notice" role="status">Saving your update…</p>';
     try {const receipt=await request(structuredClone(pending));if(!Number.isSafeInteger(receipt?.revision)||receipt.revision<=view.revision||receipt.operation!==pending.action)throw Object.assign(new Error('We couldn’t confirm whether the update was saved.'),{status:503});saved=true;pending=null;const result=await read();if(disposed)return;reviewState.accept(result.plan);view=result;render();$('#client-update-notice').innerHTML='<p class="advisor-notice" role="status">Your update is saved.</p>';}
     catch(error){if(disposed)return;const conflict=error.status===409,uncertain=!saved&&(!error.status||error.status>=500||error.status===408||error.status===429);if(!uncertain)pending=null;notice.innerHTML=`<div class="advisor-notice error" role="alert"><p>${esc(saved?'Your update was saved. Reload to see the latest plan.':conflict?'Your plan changed. Load the latest version before updating it.':error.message)}</p><button id="retry-client-update" class="quiet">${uncertain?'Retry same update':'Load latest plan'}</button></div>`;$('#retry-client-update').onclick=()=>uncertain?write():load();}
-    finally {busy=false;}
+    finally {busy=false;if(!disposed)controls.forEach(el=>el.disabled=false);}
   }
   function showCart() {
     if(busy||pending||interactionSuspended)return;

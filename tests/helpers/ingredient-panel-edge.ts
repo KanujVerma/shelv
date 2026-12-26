@@ -19,7 +19,19 @@ export const parentId = verifiedProductTruth.snapshotId;
 export const photoPath = (n: number, role = 'ingredients', user = owner) => `${user}/free_scan/${role}/ac000000-0000-4000-8000-${String(n).padStart(12, '0')}.jpg`;
 export const requestId = (n: number) => `ac100000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 type Call = { name: string; args: Record<string, any> };
-type Result = { data: any; error: { code?: string } | null };
+type Result = { data: unknown; error: { code?: string } | null };
+type MockQuery = {
+  select: () => MockQuery;
+  eq: (key: string, value: unknown) => MockQuery;
+  order: () => MockQuery;
+  limit: () => MockQuery;
+  range: () => MockQuery;
+  in: () => MockQuery;
+  not: () => MockQuery;
+  maybeSingle: () => Promise<Result>;
+  single: () => Promise<Result>;
+  then: (yes: (result: Result) => unknown, no: (error: unknown) => unknown) => Promise<unknown>;
+};
 type Options = {
   userId?: string;
   grant?: boolean;
@@ -53,7 +65,7 @@ export function ingredientEdgeFixture(options: Options = {}) {
         if (table === 'product_truth_snapshots') return filters.user_id === owner && filters.case_id === rootId && filters.id === parentId ? parent : null;
         return [];
       };
-      const query: any = {
+      const query: MockQuery = {
         select: () => query, eq: (key: string, value: unknown) => { filters[key] = value; return query; },
         order: () => query, limit: () => query, range: () => query, in: () => query, not: () => query,
         maybeSingle: async () => ({ data: data(), error: null }), single: async () => ({ data: data(), error: null }),
@@ -65,7 +77,7 @@ export function ingredientEdgeFixture(options: Options = {}) {
       assert.equal(bucket, 'customer-product-evidence');
       return { list: async (prefix: string, input: { search: string }) => ({ data: options.stored === false ? [] : [{ name: input.search }], error: null }) };
     } },
-    rpc: async (name: string, args: Record<string, any>) => {
+    rpc: async (name: string, args: Record<string, unknown>) => {
       const call = { name, args }; calls.push(call);
       if (options.rpc) return options.rpc(call);
       if (name === 'reserve_product_ingredient_panel') return { data: { decision: 'reserved', attemptsUsed: 1, leaseId: requestId(91) }, error: null };

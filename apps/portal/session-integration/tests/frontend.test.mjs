@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const module=await import('../frontend/advisor-session-bridge.js').catch(()=>({}));
+const module=await import('../frontend/advisor-session-bridge.js');
 test('only enabled explicit advisor routes use cookies; ordinary clients and synthetic routes stay R2',()=>{
  assert.equal(typeof module.useAdvisorCookies,'function');
  for(const url of ['https://portal.goshelv.com/','https://portal.goshelv.com/#/client','https://portal.goshelv.com/?preview=1#/advisor','https://portal.goshelv.com/?preview=1&workspace=advisor'])assert.equal(module.useAdvisorCookies({advisorSharedSessions:true},new URL(url)),false);

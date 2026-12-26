@@ -1,7 +1,15 @@
 import { hasVerifiedPackageFormula } from '../../contracts/ProductTruthSnapshot.ts';
+import { CaptureProcessingError, type CaptureProcessingErrorCode } from './freeEvidenceProcessor.ts';
 import { createIngredientPanelSession, IngredientPanelAttemptError, type IngredientPanelSession, type IngredientPanelTicket } from './ingredientPanelSession.ts';
 import type { CaptureEvidence, CaptureHandoff, CaptureProcessor, CaptureResult, PhotoRole } from './productEvidence.ts';
 import type { ProductResolutionResult } from '../../contracts/ProductIdentityResolver.ts';
+
+const RECOVERABLE_PROCESSING_ERRORS = new Set<CaptureProcessingErrorCode>([
+  'DAILY_LIMIT',
+  'ACCOUNT_CHANGED',
+  'PHOTO_TOO_LARGE',
+  'PHOTO_MIME_UNSUPPORTED',
+]);
 
 export interface CheckCaptureHandoff {
   authority: 'customer_evidence';
@@ -72,6 +80,7 @@ export function createCheckCaptureBridge(processor: CaptureProcessor & {
         const sequence = ++processingSequence;
         reviewedEvidence = null;
         outcome = undefined;
+        let panelSettled = false;
         try {
           const result = await processor.process(submitted);
           if (ticket) {
@@ -81,10 +90,11 @@ export function createCheckCaptureBridge(processor: CaptureProcessor & {
             const verified = Boolean(snapshot && resolution?.state === 'verified_product_formula'
               && resolution.caseId === snapshot.resolutionCaseId && hasVerifiedPackageFormula(snapshot));
             if (result.ingredientPanelAttempt) {
-              if (!ingredientPanels.settleFromServer(ticket, result.ingredientPanelAttempt)) throw new IngredientPanelAttemptError();
+              panelSettled = ingredientPanels.settleFromServer(ticket, result.ingredientPanelAttempt);
               throw new IngredientPanelAttemptError();
             }
             ingredientPanels.settle(ticket, verified ? null : result.ingredientPanelFailure ?? 'unconfirmed');
+            panelSettled = true;
             if (!verified) throw new IngredientPanelAttemptError();
           }
           if (sequence === processingSequence && generation === ingredientPanels.getGeneration()) {
@@ -95,7 +105,15 @@ export function createCheckCaptureBridge(processor: CaptureProcessor & {
           return result;
         } catch (error) {
           if (ticket) {
-            ingredientPanels.cancel(ticket);
+            if (error instanceof IngredientPanelAttemptError) {
+              if (!panelSettled) ingredientPanels.cancel(ticket);
+              throw error;
+            }
+            if (error instanceof CaptureProcessingError && RECOVERABLE_PROCESSING_ERRORS.has(error.code)) {
+              if (!panelSettled) ingredientPanels.rollback(ticket);
+              throw error;
+            }
+            if (!panelSettled) ingredientPanels.cancel(ticket);
             throw new IngredientPanelAttemptError();
           }
           if (sequence === processingSequence && generation === ingredientPanels.getGeneration()) {

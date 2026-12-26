@@ -1,7 +1,7 @@
 import type { FreeSkinProfile, FreeSkinProfileInput, PersonalFitResult } from '../../contracts/FreePersonalFit.ts';
 import { supabase } from '../supabase.ts';
+import { invokeEdgeObject, type FunctionClient } from './edgeInvoke.ts';
 
-type FunctionClient = { functions: { invoke: (name: string, options: { body: object }) => Promise<{ data: unknown; error: unknown }> } };
 const FIT_LABELS = new Set(['COULD_WORK', 'USE_WITH_CAUTION', 'NOT_ENOUGH_INFORMATION']);
 const FIT_REASONS = new Set([
   'profile_missing', 'formula_unverified', 'profile_context_missing',
@@ -9,23 +9,29 @@ const FIT_REASONS = new Set([
   'active_overlap', 'reactive_active', 'sensitivity_unresolved', 'goal_role_match', 'no_supported_fit_rule',
   'prior_product_reaction',
 ]);
+const SKIN_BEHAVIORS = new Set(['dry_tight', 'comfortable', 'oily_shiny', 'combination', 'unsure']);
+const REACTIVITIES = new Set(['reacts_easily', 'generally_tolerates', 'unsure']);
+const PREGNANCY_STATUSES = new Set(['yes', 'no', 'prefer_not_to_say', 'unanswered']);
+const SENSITIVITY_STATUSES = new Set(['none_known', 'reported', 'unanswered']);
+const TREATMENT_STATUSES = new Set(['none', 'reported', 'unanswered']);
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(item => typeof item === 'string');
 
-async function invoke(body: object, client: FunctionClient = supabase as FunctionClient): Promise<Record<string, unknown>> {
-  if (!client) throw new Error('Supabase client is not configured');
-  const { data, error } = await client.functions.invoke('free-personal-fit', { body });
-  if (error || !data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Personal fit is unavailable');
-  return data as Record<string, unknown>;
+async function invoke(body: object, client: FunctionClient | null = supabase): Promise<Record<string, unknown>> {
+  return invokeEdgeObject('free-personal-fit', body, client, 'Personal fit is unavailable');
 }
 
 function profileFrom(value: unknown): FreeSkinProfile | null {
   if (value === null) return null;
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Personal profile is unavailable');
   const row = value as Record<string, unknown>;
-  if (!Array.isArray(row.goals) || !Array.isArray(row.knownSensitivities)
-    || !Array.isArray(row.currentTreatments) || typeof row.updatedAt !== 'string'
-    || typeof row.skinBehavior !== 'string' || typeof row.reactivity !== 'string'
-    || typeof row.pregnancyStatus !== 'string' || typeof row.sensitivitiesStatus !== 'string'
-    || typeof row.treatmentStatus !== 'string') {
+  if (!isStringArray(row.goals) || !isStringArray(row.knownSensitivities)
+    || !isStringArray(row.currentTreatments) || typeof row.updatedAt !== 'string'
+    || typeof row.skinBehavior !== 'string' || !SKIN_BEHAVIORS.has(row.skinBehavior)
+    || typeof row.reactivity !== 'string' || !REACTIVITIES.has(row.reactivity)
+    || typeof row.pregnancyStatus !== 'string' || !PREGNANCY_STATUSES.has(row.pregnancyStatus)
+    || typeof row.sensitivitiesStatus !== 'string' || !SENSITIVITY_STATUSES.has(row.sensitivitiesStatus)
+    || typeof row.treatmentStatus !== 'string' || !TREATMENT_STATUSES.has(row.treatmentStatus)) {
     throw new Error('Personal profile is unavailable');
   }
   return row as unknown as FreeSkinProfile;

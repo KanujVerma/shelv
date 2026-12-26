@@ -24,9 +24,6 @@ admin/ @SamiAhmadBeg
 src/services/remote/ @SamiAhmadBeg
 src/services/ai-workflows/ @SamiAhmadBeg
 
-# Inert client Gemini stub; live Gemini remains server-side
-src/services/gemini.ts @SamiAhmadBeg @KanujVerma
-
 # Cross-cutting shared surfaces (notify both stewards)
 src/contracts/ @KanujVerma @SamiAhmadBeg
 src/domain/ @KanujVerma @SamiAhmadBeg

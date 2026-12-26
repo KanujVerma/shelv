@@ -7,7 +7,7 @@ const fields = ['id', 'slot', 'currentProductId', 'proposedProductId', 'priceCen
 const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(value) && !['constructor','prototype','__proto__'].includes(value);
 const boundedText = (value, length, empty = false) => typeof value === 'string' && Array.from(value).length <= length && (empty || value.trim().length > 0);
 
-export function validateDraft(draft) {
+export function validateDraft(draft, presentationOptions = {}) {
   const errors = [];
   if (!Number.isSafeInteger(draft?.intakeVersion) || draft.intakeVersion < 1) errors.push('Save the consultation before drafting a plan.');
   if (!boundedText(draft?.advisorNote, 4000, true)) errors.push('Private note must be at most 4,000 characters.');
@@ -24,7 +24,7 @@ export function validateDraft(draft) {
     if (!boundedText(item.rationale, 4000)) errors.push(`${label}: add a personal reason of at most 4,000 characters.`);
     ids.add(item.id); categories.add(item.slot);
   }
-  if (hasPresentation(draft)) errors.push(...validatePresentation(draft.presentation, { kind: 'plan', recommendations: draft.recommendations }));
+  if (hasPresentation(draft)) errors.push(...validatePresentation(draft.presentation, { kind: 'plan', recommendations: draft.recommendations, ...presentationOptions }));
   return errors;
 }
 

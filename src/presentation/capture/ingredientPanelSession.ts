@@ -62,6 +62,14 @@ export function createIngredientPanelSession(createId: () => string = scanUuid) 
       return true;
     },
     cancel(ticket: IngredientPanelTicket) { return settle(ticket, 'unavailable'); },
+    rollback(ticket: IngredientPanelTicket) {
+      if (ticket !== active) return false;
+      if (activeEvidenceKey) submitted.delete(activeEvidenceKey);
+      active = null;
+      activeEvidenceKey = null;
+      update({ attempts: Math.max(0, state.attempts - 1), phase: 'ready', reason: null });
+      return true;
+    },
     /** Only the owner of a deliberately new scan/account session calls this. Never on retake/remount. */
     startNewSession() {
       generation++;

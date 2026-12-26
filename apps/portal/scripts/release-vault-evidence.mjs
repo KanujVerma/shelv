@@ -1,10 +1,6 @@
 import { createHash } from 'node:crypto';
-const demand = (condition, message) => { if (!condition) throw new Error(message); };
+import { demand, same } from './release-target-policy.mjs';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const stable = value => value && typeof value === 'object' && !Array.isArray(value)
-  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])]))
-  : Array.isArray(value) ? value.map(stable) : value;
-const same = (left, right) => JSON.stringify(stable(left)) === JSON.stringify(stable(right));
 
 // These are recorded upload receipts, coupled to a separately acquired current
 // version/etag readback. They are never described as fields returned by settings GET.

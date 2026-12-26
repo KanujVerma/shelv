@@ -143,7 +143,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.canvas },
   content: { paddingHorizontal: layout.gutter, paddingTop: spacing.lg },
   message: { color: colors.inkMuted, marginBottom: spacing.md },
-  retry: { color: colors.brand, marginBottom: spacing.md },
   profileRow: { minHeight: layout.minTouchTarget, padding: layout.cardPadding, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   profileTitle: { color: colors.ink, fontSize: 15, lineHeight: 22, fontWeight: '600' },
   support: { color: colors.inkMuted, fontSize: 13, lineHeight: 18 },

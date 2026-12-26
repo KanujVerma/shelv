@@ -24,6 +24,33 @@ interface InfoBannerProps {
   style?: StyleProp<ViewStyle>;
 }
 
+const BANNER_THEMES: Record<InfoBannerVariant, { bg: string; border: string; text: string; icon: IconName }> = {
+  review: {
+    bg: colors.actionReview.bg,
+    border: colors.actionReview.border,
+    text: colors.actionReview.text,
+    icon: 'sparkle',
+  },
+  alert: {
+    bg: colors.safetyAlert.bg,
+    border: colors.safetyAlert.border,
+    text: colors.safetyAlert.text,
+    icon: 'warning',
+  },
+  success: {
+    bg: colors.actionKeep.bg,
+    border: colors.actionKeep.border,
+    text: colors.actionKeep.text,
+    icon: 'checkCircle',
+  },
+  info: {
+    bg: colors.surfaceMuted,
+    border: colors.border,
+    text: colors.ink,
+    icon: 'info',
+  },
+};
+
 export const InfoBanner: React.FC<InfoBannerProps> = ({
   title,
   message,
@@ -35,41 +62,8 @@ export const InfoBanner: React.FC<InfoBannerProps> = ({
   onDismiss,
   style,
 }) => {
-  const getTheme = () => {
-    switch (variant) {
-      case 'review':
-        return {
-          bg: colors.actionReview.bg,
-          border: colors.actionReview.border,
-          text: colors.actionReview.text,
-          icon: (icon || 'sparkle') as IconName,
-        };
-      case 'alert':
-        return {
-          bg: colors.safetyAlert.bg,
-          border: colors.safetyAlert.border,
-          text: colors.safetyAlert.text,
-          icon: (icon || 'warning') as IconName,
-        };
-      case 'success':
-        return {
-          bg: colors.actionKeep.bg,
-          border: colors.actionKeep.border,
-          text: colors.actionKeep.text,
-          icon: (icon || 'checkCircle') as IconName,
-        };
-      case 'info':
-      default:
-        return {
-          bg: colors.surfaceMuted,
-          border: colors.border,
-          text: colors.ink,
-          icon: (icon || 'info') as IconName,
-        };
-    }
-  };
-
-  const theme = getTheme();
+  const baseTheme = BANNER_THEMES[variant];
+  const theme = icon ? { ...baseTheme, icon } : baseTheme;
 
   return (
     <View

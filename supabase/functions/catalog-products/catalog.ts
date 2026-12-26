@@ -66,7 +66,7 @@ export function projectCatalogSummary(row: Record<string, unknown>): CatalogProd
   };
 }
 
-type FormulaRow = {
+export type FormulaRow = {
   id: string;
   variant_id: string | null;
   ingredients: string[];
@@ -76,7 +76,7 @@ type FormulaRow = {
   observed_at: string;
   verification_status: string;
 };
-type IdentifierRow = {
+export type IdentifierRow = {
   variant_id: string;
   formula_version_id: string | null;
   source_authority: string;

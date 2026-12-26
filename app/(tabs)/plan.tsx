@@ -15,7 +15,6 @@ import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Icon } from '@/src/components/ui/Icon';
 import { SegmentedControl } from '@/src/components/ui/SegmentedControl';
-import { InfoBanner } from '@/src/components/ui/InfoBanner';
 import { analytics } from '@/src/services/analytics';
 import { ensureInitialRoutineProposal } from '@/src/services/deriveClient';
 import { useShopAudience } from '@/src/commerce/useShopAudience';
@@ -69,8 +68,6 @@ function LegacyManagedPlanScreen() {
   const {
     routine,
     userProducts,
-    completedStepIdsToday,
-    toggleStepCompletion,
     isPlanUnderReview,
     isRoutineBeingPrepared,
     planHydrationStatus,
@@ -169,6 +166,24 @@ function LegacyManagedPlanScreen() {
               )}
             </View>
           ) : amSteps.length === 0 && pmSteps.length === 0 ? (
+            planHydrationStatus === 'error' ? (
+              <View style={styles.emptyPlanCard}>
+                <View style={styles.emptyPlanIconCircle}>
+                  <Icon name="sparkle" size={24} color={colors.brand} />
+                </View>
+                <Text style={styles.emptyPlanTitle}>Couldn't load your routine</Text>
+                <Text style={styles.emptyPlanText}>
+                  {planHydrationError || "We couldn't refresh your routine right now. Please try again."}
+                </Text>
+                <Button
+                  label="Try Again"
+                  variant="secondary"
+                  size="medium"
+                  onPress={() => ensureInitialRoutineProposal().catch((e) => console.warn('Retry proposal error:', e))}
+                  style={{ marginTop: spacing.md }}
+                />
+              </View>
+            ) : (
             <View style={styles.emptyPlanCard}>
               <View style={styles.emptyPlanIconCircle}>
                 <Icon name="sparkle" size={24} color={colors.brand} />
@@ -185,38 +200,29 @@ function LegacyManagedPlanScreen() {
                 style={{ marginTop: spacing.md }}
               />
             </View>
+            )
           ) : (
             <>
-              {/* AM ROUTINE */}
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Morning</Text>
-                <Text style={styles.sectionSub}>
-                  {amSteps.length} step{amSteps.length === 1 ? '' : 's'} · Cleanse, hydrate & protect
-                </Text>
-              </View>
+              {[
+                { title: 'Morning', subtitle: 'Cleanse, hydrate & protect', steps: amSteps, first: true },
+                { title: 'Evening', subtitle: 'Cleanse, treat & moisturize', steps: pmSteps, first: false },
+              ].map((section) => (
+                <React.Fragment key={section.title}>
+                  <View style={[styles.sectionHeader, !section.first && { marginTop: spacing.lg }]}>
+                    <Text style={styles.sectionTitle}>{section.title}</Text>
+                    <Text style={styles.sectionSub}>
+                      {section.steps.length} step{section.steps.length === 1 ? '' : 's'} · {section.subtitle}
+                    </Text>
+                  </View>
 
-              {amSteps.map((step) => (
-                <RoutineCard
-                  key={step.id}
-                  step={step}
-                  onRequestRefill={isPlanUnderReview ? undefined : () => router.push('/refill')}
-                />
-              ))}
-
-              {/* PM ROUTINE */}
-              <View style={[styles.sectionHeader, { marginTop: spacing.lg }]}>
-                <Text style={styles.sectionTitle}>Evening</Text>
-                <Text style={styles.sectionSub}>
-                  {pmSteps.length} step{pmSteps.length === 1 ? '' : 's'} · Cleanse, treat & moisturize
-                </Text>
-              </View>
-
-              {pmSteps.map((step) => (
-                <RoutineCard
-                  key={step.id}
-                  step={step}
-                  onRequestRefill={isPlanUnderReview ? undefined : () => router.push('/refill')}
-                />
+                  {section.steps.map((step) => (
+                    <RoutineCard
+                      key={step.id}
+                      step={step}
+                      onRequestRefill={isPlanUnderReview ? undefined : () => router.push('/refill')}
+                    />
+                  ))}
+                </React.Fragment>
               ))}
 
               {/* Consolidated Refills & Tracking Pathway (Only active when routine is active) */}
@@ -317,27 +323,21 @@ function LegacyManagedPlanScreen() {
                     )}
 
                     {/* Plan -> Shop Integration: Restrained Product Detail Access */}
-                    {up.action === 'ADD' && isShopMember && isPublished && !isPlanUnderReview ? (
-                      <TouchableOpacity
-                        style={styles.auditActionRow}
-                        onPress={() => router.push(`/shop/${up.productId}` as any)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`View ${up.product.name} in Shop`}
-                      >
-                        <Text style={styles.auditActionText}>View product</Text>
-                        <Icon name="forward" size={12} color={colors.brand} />
-                      </TouchableOpacity>
-                    ) : up.action === 'KEEP' && isShopMember ? (
-                      <TouchableOpacity
-                        style={styles.auditActionRow}
-                        onPress={() => router.push(`/shop/${up.productId}` as any)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`View ${up.product.name} details`}
-                      >
-                        <Text style={styles.auditActionMutedText}>View product</Text>
-                        <Icon name="forward" size={12} color={colors.inkMuted} />
-                      </TouchableOpacity>
-                    ) : null}
+                    {((up.action === 'ADD' && isShopMember && isPublished && !isPlanUnderReview)
+                      || (up.action === 'KEEP' && isShopMember)) ? (() => {
+                      const isAdd = up.action === 'ADD' && isShopMember && isPublished && !isPlanUnderReview;
+                      return (
+                        <TouchableOpacity
+                          style={styles.auditActionRow}
+                          onPress={() => router.push(`/shop/${up.productId}`)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`View ${up.product.name} ${isAdd ? 'in Shop' : 'details'}`}
+                        >
+                          <Text style={isAdd ? styles.auditActionText : styles.auditActionMutedText}>View product</Text>
+                          <Icon name="forward" size={12} color={isAdd ? colors.brand : colors.inkMuted} />
+                        </TouchableOpacity>
+                      );
+                    })() : null}
                   </View>
                 );
               })
@@ -373,32 +373,6 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     marginTop: 2,
     marginBottom: spacing.md,
-  },
-  segmentedControl: {
-    flexDirection: 'row',
-    backgroundColor: colors.surfaceMuted,
-    padding: 3,
-    borderRadius: radii.md,
-  },
-  segment: {
-    flex: 1,
-    paddingVertical: spacing.xs,
-    alignItems: 'center',
-    borderRadius: radii.sm,
-  },
-  segmentActive: {
-    backgroundColor: colors.surface,
-    ...shadows.subtle,
-  },
-  segmentText: {
-    fontSize: typography.sizes.caption,
-    fontWeight: typography.weights.medium,
-    color: colors.inkMuted,
-    letterSpacing: 0.5,
-  },
-  segmentTextActive: {
-    color: colors.ink,
-    fontWeight: typography.weights.bold,
   },
   scrollContent: {
     paddingHorizontal: spacing.lg,

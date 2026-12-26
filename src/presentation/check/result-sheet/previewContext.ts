@@ -98,10 +98,8 @@ export function describeContextualExample(id: string, scanKey: string, supplied:
   if (target && a.feedback.length) {
     const reports = a.feedback.map(value => currentFeedbackLabels[value]).join(' · ');
     const adverse = a.feedback.some(value => ['stung', 'broke_out', 'too_drying'].includes(value));
-    const exactReaction = adverse && sameExactProduct(target.reference, scan.reference);
-    findings.push({ id: 'feedback', title: 'Your current product feedback', reason: `${target.label}: ${reports}. ${a.feedback.includes('still_dry') ? 'This reports how your skin feels with that product; it does not prove this new product will hydrate better. ' : ''}${adverse ? 'A specific adverse report is distinct from dislike. ' : ''}${sameExactProduct(target.reference, scan.reference) ? 'This report concerns the exact variant and formula.' : 'This report does not establish your reaction to the scanned variant and formula.'}`,
+    findings.push({ id: 'feedback', title: 'Your current product feedback', reason: `${target.label}: ${reports}. ${a.feedback.includes('still_dry') ? 'This reports how your skin feels with that product; it does not prove this new product will hydrate better. ' : ''}${adverse ? 'A specific adverse report is distinct from dislike. ' : ''}This report does not establish your reaction to the scanned variant and formula.`,
       evidence: [{ label: 'Demo-only answer about selected product', detail: `${target.label}: ${reports}; variant ${target.reference.variantId}; formula ${target.reference.formulaVersionId}` }], limits: ['No ingredient cause or general texture preference is inferred. Historical reports remain separate.'] });
-    if (exactReaction) { state = 'poor'; reason = 'You reported an adverse experience with this exact variant and formula.'; }
   }
   return { facts: example.facts, verdict: { state, label: verdictLabels[state], reason, findings: findings as ResultFinding[] } };
 }

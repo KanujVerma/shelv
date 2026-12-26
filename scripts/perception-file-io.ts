@@ -5,7 +5,7 @@ import { lstatSync, openSync, closeSync, fstatSync, readSync, constants } from '
 export function readBoundedBenchmarkFile(path: string, limit: number): Buffer {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 16_000_000) throw new Error();
   const metadata = lstatSync(path);
-  if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size > limit) throw new Error();
+  if (!metadata.isFile() || metadata.size > limit) throw new Error();
   // NONBLOCK also avoids hanging if a regular file is replaced by a FIFO before open.
   const descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {

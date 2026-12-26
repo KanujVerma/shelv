@@ -18,9 +18,13 @@ test('real Check submits integrated links through the request controller and exi
   assert.match(linkAction, /await productLinkController\.submit\(\)/);
   assert.match(linkAction, /requestSequence !== resolutionSequenceRef\.current/);
   assert.match(linkAction, /liveCheckOwner !== currentLiveCheckOwner\(\)/);
-  assert.ok(linkAction.indexOf('getState().ownerId !== liveCheckOwner') < linkAction.indexOf('productLinkController.setInput(productLink)'), 'old rendered input is rejected before setting a new owner input');
+  const ownerGuardIdx = linkAction.indexOf('getState().ownerId !== liveCheckOwner');
+  const setInputIdx = linkAction.indexOf('productLinkController.setInput(productLink)');
+  assert.ok(ownerGuardIdx >= 0 && setInputIdx > ownerGuardIdx, 'old rendered input is rejected before setting a new owner input');
   assert.match(linkAction, /if \(result\.status === 'resolution'\)[\s\S]*await showResolution\(async \(\) => result\.resolution, undefined, result\.barcode\)/);
-  assert.ok(linkAction.indexOf('await productLinkController.submit()') < linkAction.indexOf('matchPreviewProductLink'), 'fixture handling is not the live transport');
+  const submitIdx = linkAction.indexOf('await productLinkController.submit()');
+  const fixtureIdx = linkAction.indexOf('matchPreviewProductLink');
+  assert.ok(submitIdx >= 0 && fixtureIdx > submitIdx, 'fixture handling is not the live transport');
 });
 
 test('the supported URL journey validates the transport payload before Check consumes the same owner-bound case', async () => {

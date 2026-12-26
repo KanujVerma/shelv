@@ -39,7 +39,7 @@ class PrivateWalkthroughs(unittest.TestCase):
         presentation=json.loads((ROOT/'source/tests/fixtures/concierge-presentation.json').read_text())['presentation']
         presentation['title']='Private generic routine'
         self.input={'schemaVersion':1,'case':{'id':C,'title':'Generic consultation','status':'ready','sourceReference':'PRIVATE_SOURCE_CANARY'},'version':{'id':VERSION,'createdAt':'2026-10-01T00:00:00.000Z','presentation':presentation,'stages':[{'id':'begin','title':'Your plan','section':'plan','day':'2026-10-01','body':'Keep the simple routine.','messages':[]}],'provenance':{'rawNotes':'PRIVATE_NOTES_CANARY','founderConfirmation':'Synthetic fixture only'}}}
-        self.imported=call('service_role','walkthrough_private_import',jsonsql(self.input))
+        call('service_role','walkthrough_private_import',jsonsql(self.input))
         self.digest=hashlib.sha256(os.urandom(32)).hexdigest()
     def create(self, **overrides):
         self.create_command={'action':'share_create','caseId':C,'versionId':VERSION,'requestId':str(uuid.uuid4()),'digest':self.digest,**overrides}

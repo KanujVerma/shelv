@@ -5,18 +5,17 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Haptics from 'expo-haptics';
 import { colors, typography, spacing, radii, shadows } from '@/src/constants/theme';
 import { useRoutineStore } from '@/src/stores/routineStore';
 import { Icon } from '@/src/components/ui/Icon';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
-import { RefillRequest, RefillStatus } from '@/src/types/schema';
+import { RefillStatus } from '@/src/types/schema';
 import { hydrateOrders } from '@/src/services/deriveClient';
+import { openExternalUrl } from '@/src/utils/openExternalUrl';
 
 const STAGES: { key: RefillStatus; label: string }[] = [
   { key: 'requested', label: 'Requested' },
@@ -35,8 +34,6 @@ function getStageIndex(status: RefillStatus): number {
       return 2;
     case 'delivered':
       return 3;
-    default:
-      return 0;
   }
 }
 
@@ -44,33 +41,29 @@ export default function OrdersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { refillRequests } = useRoutineStore();
+  const [loadError, setLoadError] = React.useState(false);
 
-  React.useEffect(() => {
+  const loadOrders = React.useCallback(() => {
+    setLoadError(false);
     hydrateOrders().catch((err) => {
       console.warn('Failed to hydrate orders:', err);
+      setLoadError(true);
     });
   }, []);
 
-  const handleBack = () => {
-    router.back();
-  };
+  React.useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
 
   const handleRequestRefill = () => {
     router.push('/refill');
   };
 
-  const handleOpenTracking = (url?: string) => {
-    if (!url) return;
-    Haptics.selectionAsync();
-    Linking.openURL(url).catch(() => {});
-  };
-
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Navigation Header */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={handleBack}
+          onPress={() => router.back()}
           style={styles.backButton}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           accessible={true}
@@ -94,8 +87,24 @@ export default function OrdersScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Active & Past Refills */}
-        {refillRequests.length === 0 ? (
+        {loadError && refillRequests.length === 0 ? (
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIconCircle}>
+              <Icon name="warning" size={28} color={colors.actionPause.text} />
+            </View>
+            <Text style={styles.emptyTitle}>Couldn't load orders</Text>
+            <Text style={styles.emptyText}>
+              We couldn't refresh your orders right now. Please try again.
+            </Text>
+            <Button
+              label="Try Again"
+              variant="secondary"
+              size="medium"
+              onPress={loadOrders}
+              style={{ marginTop: spacing.md }}
+            />
+          </View>
+        ) : refillRequests.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyIconCircle}>
               <Icon name="shipping" size={28} color={colors.inkMuted} />
@@ -121,7 +130,6 @@ export default function OrdersScreen() {
 
               return (
                 <View key={order.id} style={styles.orderCard}>
-                  {/* Card Header */}
                   <View style={styles.cardHeader}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.brandName}>{order.brand.toUpperCase()}</Text>
@@ -140,7 +148,6 @@ export default function OrdersScreen() {
                     />
                   </View>
 
-                  {/* Visual Progress Steps */}
                   <View style={styles.progressTracker}>
                     {STAGES.map((stage, idx) => {
                       const isCompleted = idx <= currentStageIdx;
@@ -186,7 +193,6 @@ export default function OrdersScreen() {
                     })}
                   </View>
 
-                  {/* Fulfillment Details */}
                   <View style={styles.detailsBox}>
                     {order.estimatedDelivery && (
                       <View style={styles.detailRow}>
@@ -225,11 +231,10 @@ export default function OrdersScreen() {
                     </View>
                   </View>
 
-                  {/* External Tracking Link */}
                   {order.trackingUrl && (
                     <TouchableOpacity
                       style={styles.trackLinkRow}
-                      onPress={() => handleOpenTracking(order.trackingUrl)}
+                      onPress={() => openExternalUrl(order.trackingUrl)}
                       activeOpacity={0.7}
                     >
                       <Text style={styles.trackLinkText}>View Carrier Tracking</Text>
@@ -242,7 +247,6 @@ export default function OrdersScreen() {
           </View>
         )}
 
-        {/* Refill Policy Note */}
         <View style={styles.policyCard}>
           <Icon name="shipping" size={18} color={colors.brand} />
           <View style={{ flex: 1 }}>
@@ -253,7 +257,6 @@ export default function OrdersScreen() {
           </View>
         </View>
 
-        {/* Action Button */}
         <Button
           label="Request a refill"
           variant="outline"

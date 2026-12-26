@@ -1,3 +1,13 @@
+type IngredientLookupClient = {
+  rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error?: unknown }>;
+  from(table: string): {
+    select(columns: string): {
+      in(column: string, values: string[]): {
+        eq(column: string, value: string): PromiseLike<{ data: unknown; error?: unknown }>;
+      };
+    };
+  };
+};
 /** Service-side lookup only; callers still run the existing truth resolver. */
 export interface IngredientCandidateRow {
   id: string;
@@ -19,7 +29,7 @@ export function exactIngredientEvidence(a: string[], b: string[]): boolean {
     && ingredientEvidenceKey(value) === ingredientEvidenceKey(b[i]));
 }
 /** Keeps all markets for the resolver's region mismatch decision. */
-export async function lookupIngredientCandidates(admin: any, userId: string, freeOnly: boolean,
+export async function lookupIngredientCandidates(admin: IngredientLookupClient, userId: string, freeOnly: boolean,
   ingredients: string[]): Promise<IngredientCandidateRow[]> {
   if (!UUID.test(userId) || typeof freeOnly !== 'boolean' || !Array.isArray(ingredients)
     || ingredients.length < 1 || ingredients.length > 300
@@ -33,18 +43,23 @@ export async function lookupIngredientCandidates(admin: any, userId: string, fre
   if (result.error || !Array.isArray(result.data)
     || result.data.some((id: unknown) => typeof id !== 'string' || !UUID.test(id))
     || new Set(result.data).size !== result.data.length) throw new IngredientCandidateLookupError('CATALOG_UNAVAILABLE');
-  if (result.data.length > 100) throw new IngredientCandidateLookupError('CATALOG_TOO_LARGE');
-  if (result.data.length === 0) return [];
+  const ids = result.data as string[];
+  if (ids.length > 100) throw new IngredientCandidateLookupError('CATALOG_TOO_LARGE');
+  if (ids.length === 0) return [];
   const rows = await admin.from('product_formula_versions').select('id,variant_id,ingredients,region_code')
-    .in('id', result.data).eq('verification_status', 'verified');
-  if (rows.error || !Array.isArray(rows.data) || rows.data.length !== result.data.length
-    || rows.data.some((row: any) => !row || typeof row !== 'object' || !result.data.includes(row.id)
-      || (row.variant_id !== null && (typeof row.variant_id !== 'string' || !UUID.test(row.variant_id)))
-      || (row.region_code !== null && typeof row.region_code !== 'string')
-      || !Array.isArray(row.ingredients) || row.ingredients.some((value: unknown) => typeof value !== 'string')
-      || !exactIngredientEvidence(ingredients, row.ingredients))
-    || new Set(rows.data.map((row: IngredientCandidateRow) => row.id)).size !== result.data.length) {
+    .in('id', ids).eq('verification_status', 'verified');
+  if (rows.error || !Array.isArray(rows.data) || rows.data.length !== ids.length
+    || rows.data.some((row: unknown) => {
+      if (!row || typeof row !== 'object') return true;
+      const r = row as Record<string, unknown>;
+      return typeof r.id !== 'string' || !ids.includes(r.id)
+        || (r.variant_id !== null && (typeof r.variant_id !== 'string' || !UUID.test(r.variant_id)))
+        || (r.region_code !== null && typeof r.region_code !== 'string')
+        || !Array.isArray(r.ingredients) || r.ingredients.some((value: unknown) => typeof value !== 'string')
+        || !exactIngredientEvidence(ingredients, r.ingredients);
+    })
+    || new Set(rows.data.map((row: IngredientCandidateRow) => row.id)).size !== ids.length) {
     throw new IngredientCandidateLookupError('CATALOG_UNAVAILABLE');
   }
-  return rows.data;
+  return rows.data as IngredientCandidateRow[];
 }

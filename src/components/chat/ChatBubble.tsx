@@ -51,10 +51,14 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({ message }) => {
               <Badge
                 label={message.productScan.verdictLabel}
                 variant={
-                  message.productScan.verdict === 'fits_plan'
+                  message.productScan.verdict === 'fits_plan' || message.productScan.verdict === 'great_fit'
                     ? 'keep'
-                    : message.productScan.verdict === 'use_with_caution'
+                    : message.productScan.verdict === 'use_with_caution' || message.productScan.verdict === 'could_work'
                     ? 'pause'
+                    : message.productScan.verdict === 'not_good_fit'
+                    ? 'stop'
+                    : message.productScan.verdict === 'not_needed'
+                    ? 'keep'
                     : 'replace'
                 }
                 size="small"

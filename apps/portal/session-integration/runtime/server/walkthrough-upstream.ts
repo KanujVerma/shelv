@@ -7,8 +7,8 @@ import { capabilityDigest, parseWalkthroughCommand, readShareCursor, type Walkth
 
 export type WalkthroughGrant={id:string;caseId:string;versionId:string;createdBy:string;createdAt:string;expiresAt:string;revokedAt:string|null;status:'active'|'expired'|'revoked'};
 export function mapGrant(value:unknown):WalkthroughGrant{
-    const v=record(value);keys(v,['id','caseId','versionId','createdBy','createdAt','expiresAt','revokedAt','status']);requireWalkthrough(['active','expired','revoked'].includes(String(v.status)),503,'unavailable');
-    return {id:opaqueId(v.id),caseId:opaqueId(v.caseId),versionId:opaqueId(v.versionId),createdBy:opaqueId(v.createdBy),createdAt:instant(v.createdAt),expiresAt:instant(v.expiresAt),revokedAt:v.revokedAt===null?null:instant(v.revokedAt),status:v.status as WalkthroughGrant['status']};
+    const v=record(value);keys(v,['id','caseId','versionId','createdBy','createdAt','expiresAt','revokedAt','status']);requireWalkthrough(v.status==='active'||v.status==='expired'||v.status==='revoked',503,'unavailable');
+    return {id:opaqueId(v.id),caseId:opaqueId(v.caseId),versionId:opaqueId(v.versionId),createdBy:opaqueId(v.createdBy),createdAt:instant(v.createdAt),expiresAt:instant(v.expiresAt),revokedAt:v.revokedAt===null?null:instant(v.revokedAt),status:v.status};
 }
 export function mapWalkthroughResponse(command:WalkthroughCommand,value:unknown):unknown{
     const v=record(value);requireWalkthrough(v.schemaVersion===1,503,'unavailable');

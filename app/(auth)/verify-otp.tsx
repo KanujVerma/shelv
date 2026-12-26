@@ -17,13 +17,8 @@ import { colors, typography, spacing, radii, shadows } from '@/src/constants/the
 import { Button } from '@/src/components/ui/Button';
 import { Icon } from '@/src/components/ui/Icon';
 import { verifyEmailOtp, sendEmailOtp, isValidOtpToken } from '@/src/services/authClient';
-import { isRemoteServiceEnabled } from '@/src/services/DeriveService';
-import { useBootstrapStore } from '@/src/stores/bootstrapStore';
-import { useAuthStore } from '@/src/stores/authStore';
-import { resolveAuthRoute } from '@/src/utils/authRouting';
+import { resolvePostAuthRoute } from '@/src/utils/postAuthRouting';
 import { getCustomerErrorMessage } from '@/src/utils/customerErrors';
-import { publicEnvironment } from '@/src/config/environment';
-import { resolveShellPresentation } from '@/src/utils/shellPresentation';
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
@@ -40,9 +35,9 @@ export default function VerifyOtpScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const inputRef = useRef<TextInput>(null);
+  const verifyingRef = useRef(false);
 
   useEffect(() => {
-    // Focus input on mount
     const timeout = setTimeout(() => {
       inputRef.current?.focus();
     }, 100);
@@ -58,6 +53,7 @@ export default function VerifyOtpScreen() {
   }, [cooldown]);
 
   const handleVerify = async (codeToVerify?: string) => {
+    if (verifyingRef.current) return;
     Keyboard.dismiss();
     const token = (codeToVerify !== undefined ? codeToVerify : otp).trim();
 
@@ -69,32 +65,24 @@ export default function VerifyOtpScreen() {
       return;
     }
 
+    verifyingRef.current = true;
     setErrorMessage(null);
     setLoading(true);
 
-    const result = await verifyEmailOtp(email, token);
-    setLoading(false);
+    let result: Awaited<ReturnType<typeof verifyEmailOtp>>;
+    try {
+      result = await verifyEmailOtp(email, token);
+    } finally {
+      verifyingRef.current = false;
+      setLoading(false);
+    }
 
     if (result.success) {
       try {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } catch {}
-      if (resolveShellPresentation({ buildFlavor: publicEnvironment.buildFlavor, remoteEnabled: isRemoteServiceEnabled(), supabaseUrl: publicEnvironment.supabaseUrl }) === 'hosted_free_integration') {
-        router.replace('/');
-        return;
-      }
-      const destination = resolveAuthRoute({
-        remoteEnabled: isRemoteServiceEnabled(),
-        authStatus: 'SIGNED_IN',
-        isOnboardingCompleted: false,
-        profileResolution: useBootstrapStore.getState().status,
-        sessionUserId: useAuthStore.getState().sessionUserId,
-        resolvedUserId: useBootstrapStore.getState().resolvedUserId,
-        bootstrapState: useBootstrapStore.getState().bootstrapState,
-      });
-      if (destination.route) {
-        router.replace(destination.route);
-      }
+      const route = resolvePostAuthRoute();
+      if (route) router.replace(route);
     } else {
       setErrorMessage(result.error || getCustomerErrorMessage('auth_invalid_otp'));
       setOtp('');

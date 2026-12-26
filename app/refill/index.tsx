@@ -53,7 +53,7 @@ export default function RefillModal() {
 
       analytics.track('refill_requested', { productCategory: target.category });
       setSubmitted(true);
-    } catch (err: any) {
+    } catch (err) {
       console.warn('Refill request failed:', err);
       setError(getCustomerErrorMessage('refill'));
     } finally {
@@ -86,7 +86,6 @@ export default function RefillModal() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 20 }]}>
-      {/* Header */}
       <View style={styles.headerRow}>
         <View>
           <Text style={styles.screenTitle}>Running Low?</Text>
@@ -155,7 +154,6 @@ export default function RefillModal() {
           </View>
         )}
 
-        {/* Existing Requests */}
         {refillRequests.length > 0 && (
           <View style={styles.existingSection}>
             <Text style={styles.sectionHeader}>Active Requests</Text>

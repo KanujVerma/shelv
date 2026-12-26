@@ -65,6 +65,75 @@ function hydrateUserProducts(rows: any[], userId: string): { ok: true; value: an
   return { ok: true, value };
 }
 
+function mapRoutineSteps(items: any[], timing: "am" | "pm") {
+  return items
+    .filter((i: any) => i.timing === timing)
+    .map((item: any) => ({
+      order: item.order_index,
+      timing,
+      productId: item.product_id,
+      productName: item.product_name,
+      brand: item.brand,
+      category: item.category,
+      amount: item.amount,
+      area: item.area,
+      days: item.days || [],
+      purpose: item.purpose,
+      whyChosen: item.why_chosen,
+      watchFor: item.watch_for || undefined,
+      scheduleText: formatRoutineStepScheduleText(item.timing, item.days || []),
+    }));
+}
+
+async function loadPersistedRoutineResponse(
+  adminClient: any,
+  userId: string,
+  routineRow: any,
+  failureCode: RoutineErrorCode,
+  failureMessage: string,
+  logContext: string,
+): Promise<Response> {
+  const { data: items, error: itemsError } = await adminClient
+    .from("routine_items")
+    .select("*")
+    .eq("routine_id", routineRow.id)
+    .order("order_index", { ascending: true });
+
+  const { data: upRows, error: userProductsError } = await adminClient
+    .from("user_products")
+    .select("id, product_id, action, action_reason, frequency_nights_per_week, is_confirmed_by_user, products(id, brand, name, category, key_actives, full_ingredients, retail_price_approx)")
+    .eq("user_id", userId);
+
+  const hydratedProducts = hydrateUserProducts(upRows || [], userId);
+  if (itemsError || userProductsError || !hydratedProducts.ok) {
+    console.error(`[propose-routine] ${logContext}`);
+    return errorResponse(failureCode, failureMessage, 500);
+  }
+
+  return new Response(
+    JSON.stringify({
+      routine: {
+        id: routineRow.id,
+        userId,
+        version: routineRow.version,
+        status: routineRow.status,
+        summarySentence: routineRow.summary_sentence,
+        amSteps: mapRoutineSteps(items || [], "am"),
+        pmSteps: mapRoutineSteps(items || [], "pm"),
+        createdAt: routineRow.created_at,
+        updatedAt: routineRow.updated_at || routineRow.created_at,
+        publishedAt: routineRow.published_at || undefined,
+      },
+      userProducts: hydratedProducts.value,
+      clarificationQuestions: [],
+    }),
+    {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    },
+  );
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -142,81 +211,13 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     if (existingRoutine) {
-      const { data: items, error: itemsError } = await adminClient
-        .from("routine_items")
-        .select("*")
-        .eq("routine_id", existingRoutine.id)
-        .order("order_index", { ascending: true });
-
-      const { data: upRows, error: userProductsError } = await adminClient
-        .from("user_products")
-        .select("id, product_id, action, action_reason, frequency_nights_per_week, is_confirmed_by_user, products(id, brand, name, category, key_actives, full_ingredients, retail_price_approx)")
-        .eq("user_id", userId);
-
-      const amSteps = (items || [])
-        .filter((i: any) => i.timing === "am")
-        .map((item: any) => ({
-          order: item.order_index,
-          timing: "am" as const,
-          productId: item.product_id,
-          productName: item.product_name,
-          brand: item.brand,
-          category: item.category,
-          amount: item.amount,
-          area: item.area,
-          days: item.days || [],
-          purpose: item.purpose,
-          whyChosen: item.why_chosen,
-          watchFor: item.watch_for || undefined,
-          scheduleText: formatRoutineStepScheduleText(item.timing, item.days || []),
-        }));
-
-      const pmSteps = (items || [])
-        .filter((i: any) => i.timing === "pm")
-        .map((item: any) => ({
-          order: item.order_index,
-          timing: "pm" as const,
-          productId: item.product_id,
-          productName: item.product_name,
-          brand: item.brand,
-          category: item.category,
-          amount: item.amount,
-          area: item.area,
-          days: item.days || [],
-          purpose: item.purpose,
-          whyChosen: item.why_chosen,
-          watchFor: item.watch_for || undefined,
-          scheduleText: formatRoutineStepScheduleText(item.timing, item.days || []),
-        }));
-
-      const hydratedProducts = hydrateUserProducts(upRows || [], userId);
-      if (itemsError || userProductsError || !hydratedProducts.ok) {
-        console.error("[propose-routine] Existing routine hydration failed");
-        return errorResponse("INTERNAL_ERROR", "Existing routine could not be loaded.", 500);
-      }
-      const userProducts = hydratedProducts.value;
-
-      return new Response(
-        JSON.stringify({
-          routine: {
-            id: existingRoutine.id,
-            userId,
-            version: existingRoutine.version,
-            status: existingRoutine.status,
-            summarySentence: existingRoutine.summary_sentence,
-            amSteps,
-            pmSteps,
-            createdAt: existingRoutine.created_at,
-            updatedAt: existingRoutine.updated_at || existingRoutine.created_at,
-            publishedAt: existingRoutine.published_at || undefined,
-          },
-          userProducts,
-          clarificationQuestions: [],
-        }),
-        {
-          status: 200,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
+      return await loadPersistedRoutineResponse(
+        adminClient,
+        userId,
+        existingRoutine,
+        "INTERNAL_ERROR",
+        "Existing routine could not be loaded.",
+        "Existing routine hydration failed",
       );
     }
 
@@ -318,9 +319,29 @@ Deno.serve(async (req: Request) => {
     }
 
     // 8. Catalog Provenance & Sensitivity Evaluation against Trusted Database Records
-    const { data: dbCatalogRows, error: catErr } = await adminClient
-      .from("products")
-      .select("id, brand, name, category, key_actives, full_ingredients, retail_price_approx, is_catalog_standard, catalog_verified_at");
+    const CATALOG_PAGE_SIZE = 1000;
+    const MAX_CATALOG_PAGES = 50;
+    const dbCatalogRows: any[] = [];
+    let catErr: { message: string } | null = null;
+    for (let page = 0; page < MAX_CATALOG_PAGES; page++) {
+      const from = page * CATALOG_PAGE_SIZE;
+      const { data, error } = await adminClient
+        .from("products")
+        .select("id, brand, name, category, key_actives, full_ingredients, retail_price_approx, is_catalog_standard, catalog_verified_at")
+        .eq("is_catalog_standard", true)
+        .order("id", { ascending: true })
+        .range(from, from + CATALOG_PAGE_SIZE - 1);
+      if (error) {
+        catErr = error;
+        break;
+      }
+      const batch = data || [];
+      dbCatalogRows.push(...batch);
+      if (batch.length < CATALOG_PAGE_SIZE) break;
+      if (page === MAX_CATALOG_PAGES - 1) {
+        catErr = { message: "Catalog exceeded maximum pagination limit" };
+      }
+    }
 
     if (catErr) {
       console.error(`[propose-routine] Failed reading products catalog: ${catErr.message}`);
@@ -329,7 +350,7 @@ Deno.serve(async (req: Request) => {
 
     let boundProposal: BoundRoutineProposal;
     try {
-      boundProposal = bindProposalToCommittedCatalog(proposal, context, dbCatalogRows || []);
+      boundProposal = bindProposalToCommittedCatalog(proposal, context, dbCatalogRows);
     } catch (error) {
       console.error(`[propose-routine] Catalog identity binding failed: ${error instanceof Error ? error.message : 'invalid reference'}`);
       return errorResponse("VALIDATION_FAILED", "Routine proposal changed a confirmed product identity.", 422);
@@ -341,7 +362,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const trustedMap = new Map<string, TrustedProductInfo>();
-    for (const p of dbCatalogRows || []) {
+    for (const p of dbCatalogRows) {
       const key = `${p.brand.trim().toLowerCase()}::${p.name.trim().toLowerCase()}`;
       trustedMap.set(key, {
         brand: p.brand,
@@ -479,87 +500,18 @@ Deno.serve(async (req: Request) => {
       .eq("id", routineId)
       .single();
 
-    const { data: items, error: itemsReadError } = await adminClient
-      .from("routine_items")
-      .select("*")
-      .eq("routine_id", routineId)
-      .order("order_index", { ascending: true });
-
-    const { data: upRows, error: userProductsReadError } = await adminClient
-      .from("user_products")
-      .select("id, product_id, action, action_reason, frequency_nights_per_week, is_confirmed_by_user, products(id, brand, name, category, key_actives, full_ingredients, retail_price_approx)")
-      .eq("user_id", userId);
-
-    const amSteps = (items || [])
-      .filter((i: any) => i.timing === "am")
-      .map((item: any) => ({
-        order: item.order_index,
-        timing: "am" as const,
-        productId: item.product_id,
-        productName: item.product_name,
-        brand: item.brand,
-        category: item.category,
-        amount: item.amount,
-        area: item.area,
-        days: item.days || [],
-        purpose: item.purpose,
-        whyChosen: item.why_chosen,
-        watchFor: item.watch_for || undefined,
-        scheduleText: formatRoutineStepScheduleText(item.timing, item.days || []),
-      }));
-
-    const pmSteps = (items || [])
-      .filter((i: any) => i.timing === "pm")
-      .map((item: any) => ({
-        order: item.order_index,
-        timing: "pm" as const,
-        productId: item.product_id,
-        productName: item.product_name,
-        brand: item.brand,
-        category: item.category,
-        amount: item.amount,
-        area: item.area,
-        days: item.days || [],
-        purpose: item.purpose,
-        whyChosen: item.why_chosen,
-        watchFor: item.watch_for || undefined,
-        scheduleText: formatRoutineStepScheduleText(item.timing, item.days || []),
-      }));
-
-    const hydratedProducts = hydrateUserProducts(upRows || [], userId);
-    if (
-      routineReadError ||
-      itemsReadError ||
-      userProductsReadError ||
-      !routineRow ||
-      !hydratedProducts.ok
-    ) {
+    if (routineReadError || !routineRow) {
       console.error("[propose-routine] Persisted routine hydration failed");
       return errorResponse("PERSISTENCE_FAILED", "Routine proposal could not be loaded.", 500);
     }
-    const userProducts = hydratedProducts.value;
 
-    return new Response(
-      JSON.stringify({
-        routine: {
-          id: routineRow.id,
-          userId,
-          version: routineRow.version,
-          status: routineRow.status,
-          summarySentence: routineRow.summary_sentence,
-          amSteps,
-          pmSteps,
-          createdAt: routineRow.created_at,
-          updatedAt: routineRow.updated_at || routineRow.created_at,
-          publishedAt: routineRow.published_at || undefined,
-        },
-        userProducts,
-        clarificationQuestions: [],
-      }),
-      {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      }
+    return await loadPersistedRoutineResponse(
+      adminClient,
+      userId,
+      routineRow,
+      "PERSISTENCE_FAILED",
+      "Routine proposal could not be loaded.",
+      "Persisted routine hydration failed",
     );
   } catch (err: any) {
     // Customer-safe error boundary. Zero internal leakages.

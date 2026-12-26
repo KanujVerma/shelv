@@ -32,9 +32,9 @@ export const GroupedSection: React.FC<GroupedSectionProps> = ({
 
   return (
     <View style={[styles.wrapper, embedded && styles.embeddedWrapper, style]}>
-      {header && (
+      {header ? (
         <View style={styles.header}><SectionHeader title={header} action={headerAction} /></View>
-      )}
+      ) : null}
 
       <View style={[styles.card, embedded && styles.embeddedCard, containerStyle]}>
         {validChildren.map((child, index) => {
@@ -48,7 +48,7 @@ export const GroupedSection: React.FC<GroupedSectionProps> = ({
         })}
       </View>
 
-      {footer && <Text style={styles.footer}>{footer}</Text>}
+      {footer ? <Text style={styles.footer}>{footer}</Text> : null}
     </View>
   );
 };

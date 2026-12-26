@@ -22,7 +22,6 @@ export interface ScanResultSheetProps {
   bottomInset?: number;
   onDetectionPausedChange?: (paused: boolean) => void;
   onDismiss: () => void;
-  onOpenDetails?: (binding: SheetBinding) => void;
   onAddRequestedEvidence?: (action: RequestedEvidenceAction) => void;
   contentInput?: CheckResultContentInput;
   onNextStep?: (step: DecisionNextStep) => void;
@@ -130,7 +129,6 @@ const styles = StyleSheet.create({
   summaryCopy: { flex: 1, minWidth: 0 },
   brand: { color: colors.inkMuted, fontSize: typography.sizes.caption, fontWeight: typography.weights.medium },
   title: { color: colors.ink, fontSize: typography.sizes.bodyLarge, fontWeight: typography.weights.semibold, lineHeight: typography.lineHeights.bodyLarge },
-  status: { color: colors.inkMuted, fontSize: typography.sizes.caption, fontWeight: typography.weights.medium },
   loading: { alignSelf: 'flex-start', marginBottom: spacing.xxs },
   photoLabel: { color: colors.inkMuted, fontSize: typography.sizes.micro, marginTop: spacing.xxs },
   details: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: spacing.md },

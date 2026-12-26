@@ -80,6 +80,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
   const [qualityFeedback, setQualityFeedback] = useState<string | null>(null);
 
   const stateMachineRef = useRef<AutoCaptureStateMachine | null>(null);
+  const isCapturingRef = useRef(false);
 
   useEffect(() => {
     if (qualityGating?.enabled && type === 'face') {
@@ -114,11 +115,12 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
 
   const handleFlip = () => {
     Haptics.selectionAsync();
+    setIsCameraReady(false);
     setFacing((prev) => (prev === 'front' ? 'back' : 'front'));
   };
 
   const handleFrameMetrics = (metrics: FrameQualityMetrics) => {
-    if (!stateMachineRef.current || isCapturing || capturedUri) return;
+    if (!stateMachineRef.current || isCapturingRef.current || isCapturing || capturedUri) return;
 
     const output = stateMachineRef.current.update(metrics);
     setAutoCaptureProgress(output.holdProgress);
@@ -132,13 +134,15 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
       });
     }
 
-    if (output.shouldTriggerCapture && qualityGating?.autoCapture && !isCapturing) {
+    if (output.shouldTriggerCapture && qualityGating?.autoCapture && !isCapturingRef.current) {
       executePhotoCapture(true);
     }
   };
 
   const executePhotoCapture = async (isAuto = false) => {
-    if (isCapturing) return;
+    if (isCapturingRef.current) return;
+    isCapturingRef.current = true;
+    let captured = false;
 
     try {
       setIsCapturing(true);
@@ -150,37 +154,40 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       }
 
+      let picture: { uri?: string } | undefined;
       if (useNativeCapture && nativeFaceRef.current) {
-        const picture = await nativeFaceRef.current.takePhoto();
-        if (picture?.uri) {
-          stateMachineRef.current?.markCaptured();
-          setCapturedUri(picture.uri);
-          return;
-        }
+        picture = await nativeFaceRef.current.takePhoto();
       } else if (cameraRef.current) {
-        const picture = await cameraRef.current.takePictureAsync({
+        picture = await cameraRef.current.takePictureAsync({
           quality: 0.85,
           skipProcessing: false,
         });
+      }
 
-        if (picture?.uri) {
-          stateMachineRef.current?.markCaptured();
-          setCapturedUri(picture.uri);
-          return;
-        }
+      if (picture?.uri) {
+        stateMachineRef.current?.markCaptured();
+        captured = true;
+        setCapturedUri(picture.uri);
+        return;
       }
 
       setCameraError('Unable to capture photo. Please steady the camera and try again.');
-    } catch (err: any) {
+    } catch (err) {
       console.warn('Camera capture error:', err);
       setCameraError('Camera error during capture. Please verify permissions and try again.');
     } finally {
+      if (!captured) {
+        stateMachineRef.current?.reset();
+        setAutoCaptureProgress(0);
+        setQualityFeedback(null);
+      }
+      isCapturingRef.current = false;
       setIsCapturing(false);
     }
   };
 
   const handleShutterPress = async () => {
-    if (isCapturing || !isCameraReady) return;
+    if (isCapturingRef.current || !isCameraReady) return;
     await executePhotoCapture(false);
   };
 
@@ -213,6 +220,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
 
   const handleRetake = () => {
     setCapturedUri(null);
+    setIsCameraReady(useNativeCapture);
     setAutoCaptureProgress(0);
     setQualityFeedback(null);
     stateMachineRef.current?.reset();
@@ -286,7 +294,9 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
         <View style={[styles.reviewBanner, { top: Math.max(insets.top, spacing.md) + 8 }]}>
           <Text style={styles.reviewBannerTitle}>Review Your Capture</Text>
           <Text style={styles.reviewBannerSub}>
-            Make sure your face is clearly visible in even light without blur.
+            {type === 'face'
+              ? 'Make sure your face is clearly visible in even light without blur.'
+              : 'Make sure the product label is clearly visible in even light without blur.'}
           </Text>
         </View>
 
@@ -326,11 +336,11 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
         <DeriveFaceCaptureView
           ref={nativeFaceRef}
           targetAngle={qualityGating?.targetAngle || 'front'}
-          isActive={!capturedUri}
+          isActive
           style={StyleSheet.absoluteFill}
           onFrameMetrics={(e) => handleFrameMetrics(e.nativeEvent)}
           onPhotoCaptured={(e) => {
-            if (!capturedUri && e.nativeEvent?.uri) {
+            if (e.nativeEvent?.uri) {
               stateMachineRef.current?.markCaptured();
               setCapturedUri(e.nativeEvent.uri);
             }
@@ -530,7 +540,6 @@ const styles = StyleSheet.create({
   },
   topHud: {
     position: 'absolute',
-    top: 50,
     left: 0,
     right: 0,
     zIndex: 10,
@@ -631,7 +640,6 @@ const styles = StyleSheet.create({
   },
   reviewBanner: {
     position: 'absolute',
-    top: 60,
     left: spacing.lg,
     right: spacing.lg,
     backgroundColor: 'rgba(255, 254, 251, 0.94)',

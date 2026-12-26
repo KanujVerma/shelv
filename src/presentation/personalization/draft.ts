@@ -45,8 +45,3 @@ export function toggleTreatment(draft: PersonalizationDraft, treatment: Treatmen
 export function nextPersonalizationStep(step: PersonalizationStep): PersonalizationStep {
   return step === 'goals' ? 'behavior' : step === 'behavior' ? 'context' : 'complete';
 }
-
-/** A local, explicit completion payload. Persistence belongs to S-FREE-2. */
-export function completePersonalization(draft: PersonalizationDraft): PersonalizationDraft {
-  return createPersonalizationDraft(draft);
-}

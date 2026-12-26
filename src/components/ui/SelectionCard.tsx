@@ -15,7 +15,6 @@ interface SelectionCardProps {
   title: string;
   subtitle?: string;
   description?: string;
-  tag?: string;
   tags?: string[];
   selected: boolean;
   onPress: () => void;
@@ -27,7 +26,6 @@ export const SelectionCard: React.FC<SelectionCardProps> = ({
   title,
   subtitle,
   description,
-  tag,
   tags,
   selected,
   onPress,
@@ -36,12 +34,12 @@ export const SelectionCard: React.FC<SelectionCardProps> = ({
 }) => {
   const handlePress = () => {
     try {
-      Haptics.selectionAsync();
+      void Haptics.selectionAsync().catch(() => {});
     } catch {}
     onPress();
   };
 
-  const allTags = tags || (tag ? [tag] : []);
+  const allTags = tags || [];
 
   return (
     <TouchableOpacity
@@ -54,7 +52,7 @@ export const SelectionCard: React.FC<SelectionCardProps> = ({
       ]}
       accessible={true}
       accessibilityRole={selectionType === 'checkbox' ? 'checkbox' : 'radio'}
-      accessibilityState={{ selected }}
+      accessibilityState={{ checked: selected }}
       accessibilityLabel={`${title}${subtitle ? `, ${subtitle}` : ''}${description ? `. ${description}` : ''}`}
     >
       <View style={styles.headerRow}>

@@ -6,5 +6,5 @@ Deno.serve(async(req:Request)=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers:corsHeaders});
  if(req.method!=='POST')return jsonResponse({code:'METHOD_NOT_ALLOWED',error:'POST required'},405);
  try{const {admin,userId}=await authenticate(req);const request=parseDecisionRequest(await readJsonObject(req));const deps=decisionDependencies(admin,{localFixture:localFixtureAllowed(Deno.env.get('P0B_LOCAL_FIXTURES'),Deno.env.get('SUPABASE_URL')??'')});return jsonResponse(await evaluateDecisionRequest(userId,request,deps));}
- catch(error){if(error instanceof DecisionServiceError)return errorResponse(new ServiceError(error.code,error.code==='TRUTH_SNAPSHOT_UNAVAILABLE'?'Personal decision needs a trusted product snapshot.':error.status===409?'Your context changed. Reload before reassessing.':'Personal decision is unavailable.',error.status));return errorResponse(error);}
+ catch(error){if(error instanceof DecisionServiceError)return errorResponse(new ServiceError(error.code,error.code==='TRUTH_SNAPSHOT_UNAVAILABLE'?'Personal decision needs a trusted product snapshot.':error.code==='IDEMPOTENCY_CONFLICT'?'This request conflicts with an earlier submission. Try again as a new check.':error.status===409?'Your context changed. Reload before reassessing.':'Personal decision is unavailable.',error.status));return errorResponse(error);}
 });

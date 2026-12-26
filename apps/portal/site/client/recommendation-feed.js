@@ -1,6 +1,6 @@
 import {productIngredientsButton} from './product-ingredients.js';
 import {ingredientButton,comparisonTableMarkup} from './ingredient-components.js';
-import {esc,money,title,safeUrl} from '../advisor/model.js';
+import {esc,title,safeUrl} from '../advisor/model.js';
 import {catalog} from '../advisor/catalog.js';
 
 export const categories=['moisturizer','cleanser','sunscreen','treatments'];
@@ -50,14 +50,3 @@ export function recommendationFeedMarkup(plan,{presentation=null,reviewed=new Se
   return `<div id="${esc(key)}-panel" class="feed-item" tabindex="-1">${done?`<div class="reviewed-summary"><div class="reviewed-copy"><span class="review-check">${lineIcon('check')}</span><div><strong>${esc(extra?.name||title(key))}</strong><small>Reviewed</small></div></div><div class="reviewed-actions"><button data-expand="${esc(key)}" class="text-button">${open?'Hide':'View'}</button><button data-undo-review="${esc(key)}" class="text-button">Undo</button></div></div>`:''}<div ${done&&!open?'hidden':''}>${recs.length?recs.map(r=>recommendationMarkup(r,presentation,readOnly)).join(''):extra?`<article class="recommendation"><div class="card-heading"><h2>${esc(extra.category)}</h2></div>${heroMarkup(extra)}${bodyMarkup(extra)}<div class="category-footer">${sourcesMarkup(extra)}${readOnly?'':`<button data-review="${esc(key)}" class="${done?'quiet':'solid'}">${done?'Undo review':'Mark reviewed'}</button>`}</div></article>`:''}</div></div>`;
  }).join('')}`;
 }
-export function approvedProductDetail(key,presentation,plan){
- if(key==='moisturizer'){
-  const item=plan.recommendations.find(r=>approvedMatch(r));if(!item)return '';
-  return `<h2 tabindex="-1">${esc(presentation.proposed.name)}</h2><div class="detail-product-image"><img src="${esc(presentation.proposed.image)}" alt="${esc(presentation.proposed.name)}"></div><h3>Why I chose this for you</h3><div class="personal-note"><p>${emphasizeReason(item.rationale)}</p><h4 class="actions-heading">Actions</h4><ul class="consultation-actions">${presentation.plan.actions.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>${formulaMarkup(presentation)}${howMarkup({howTitle:'How to use it',how:presentation.moisturizerHow})}<p class="care-note">Your approval adds this to the plan and cart. It does not record that you have started using it.</p><div class="product-sources">${link(presentation.proposed.url,'Vanicream product page ↗')}</div>`;
- }
- const item=presentation.feed[key];if(!item)return '';
- return `<h2 tabindex="-1">${esc(item.name)}</h2>${item.image?`<div class="detail-product-image"><img src="${esc(item.image)}" alt="${esc(item.name)}"></div>`:''}${bodyMarkup(item)}${howMarkup(item)}${sourcesMarkup(item)}`;
-}
-export function consultationMarkup(presentation){return `<h2 tabindex="-1">Your consultation</h2>${presentation.profile.map(item=>`<h3>${esc(item.title)}</h3><p>${esc(item.body)}</p>`).join('')}`;}
-export function applicationMarkup(presentation){const app=presentation.application;return `<section class="application-guide" id="application-guide"><h2>${esc(app.title)}</h2><p>${esc(app.intro)}</p><div class="application-steps">${app.steps.map(item=>`<article><span class="step-art">${esc(item.number)}</span><h3>${esc(item.title)}</h3><p>${esc(item.body)}</p></article>`).join('')}</div><p class="care-note">${esc(app.care)}</p>${link(app.source.url,`${esc(app.source.label)} ↗`,'text-button')}</section>`;}
-export function planSourcesMarkup(presentation){return `<section class="source-links"><span>Sources</span>${presentation.sources.map(item=>link(item.url,`${esc(item.label)} ↗`)).join('')}</section>`;}

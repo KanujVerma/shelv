@@ -16,14 +16,14 @@ type FileShape = {
 };
 
 function mockClient(error: Error | null = null) {
-  const calls: Array<{ bucket: string; path: string; body: unknown; options: any }> = [];
+  const calls: Array<{ bucket: string; path: string; body: unknown; options?: { contentType?: string; upsert?: boolean } }> = [];
   return {
     calls,
     client: {
       storage: {
         from(bucket: string) {
           return {
-            async upload(path: string, body: unknown, options: any) {
+            async upload(path: string, body: unknown, options?: { contentType?: string; upsert?: boolean }) {
               calls.push({ bucket, path, body, options });
               return { data: error ? null : { path }, error };
             },
@@ -75,7 +75,7 @@ test('Build 10 native reader accepts a temporary local fixture and preserves MIM
         },
       }),
     });
-    assert.equal(calls[0].options.contentType, 'image/jpeg');
+    assert.equal(calls[0].options?.contentType, 'image/jpeg');
     assert.ok(calls[0].body instanceof ArrayBuffer);
     assert.deepEqual(new Uint8Array(calls[0].body as ArrayBuffer), JPG);
   } finally {
@@ -94,7 +94,7 @@ test('Build 10 MIME selection prefers file type and handles allowed extension fa
     await uploadPhotoToStorage(SERVER_PATH, uri, client, {
       platform: 'ios', nativeFileFactory: () => nativeFile(JPG, reported),
     });
-    assert.equal(calls[0].options.contentType, expected);
+    assert.equal(calls[0].options?.contentType, expected);
   }
 });
 
@@ -150,7 +150,7 @@ test('Build 10 web path still uploads a Blob with its actual MIME', async () => 
     fetchPhoto: async () => ({ ok: true, blob: async () => blob }),
   });
   assert.equal(calls[0].body, blob);
-  assert.equal(calls[0].options.contentType, 'image/png');
+  assert.equal(calls[0].options?.contentType, 'image/png');
 });
 
 test('Build 10 retries only the missing photo after a partial Storage failure', async () => {
@@ -200,7 +200,7 @@ test('Build 10 retries only the missing photo after a partial Storage failure', 
     },
   };
   const priorFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, blob: async () => new Blob([JPG], { type: 'image/jpeg' }) } as any);
+  globalThis.fetch = (async () => ({ ok: true, blob: async () => new Blob([JPG], { type: 'image/jpeg' }) } as Response)) as typeof fetch;
   try {
     const service = new RemoteDeriveService(client);
     const payload = buildOnboardingPayload({

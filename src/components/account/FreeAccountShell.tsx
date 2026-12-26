@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
-import { Alert, Linking, Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { publicLegalLinks } from '../../config/environment';
 import { deleteCurrentAccount } from '../../services/accountDeletion';
 import { signOutSession } from '../../services/authClient';
 import type { FreeAccessState } from '../../contracts/FreeAccess';
-import { openCustomerAccountLink } from '../../presentation/customer-journey/accountLinks';
 import { useAuthStore } from '../../stores/authStore';
 import { AccountSettingsShell } from './AccountSettingsShell';
 import { getAccountSettingsPresentation } from './accountSettingsPresentation';
+import { useAccountLegalLinks } from './useAccountLegalLinks';
 
 /** Settings for a real anonymous or permanent free identity. */
 export function FreeAccountShell({ identityKind }: { identityKind: FreeAccessState['identityKind'] }) {
@@ -19,16 +19,7 @@ export function FreeAccountShell({ identityKind }: { identityKind: FreeAccessSta
     email,
   });
   const [deleting, setDeleting] = useState(false);
-  const [privacyError, setPrivacyError] = useState<string | null>(null);
-  const [helpError, setHelpError] = useState<string | null>(null);
-
-  const open = async (section: 'privacy' | 'help', label: 'Privacy Policy' | 'Privacy Choices' | 'Help & feedback', url: string) => {
-    if (section === 'privacy') setPrivacyError(null);
-    else setHelpError(null);
-    const result = await openCustomerAccountLink(label, url, Linking);
-    if (section === 'privacy') setPrivacyError(result.error);
-    else setHelpError(result.error);
-  };
+  const { privacyError, helpError, open } = useAccountLegalLinks();
 
   const signOut = async () => {
     const result = await signOutSession();

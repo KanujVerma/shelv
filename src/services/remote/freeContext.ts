@@ -2,16 +2,10 @@ import type {
   FreeCheckEntry, FreeContextItem, FreeContextPage, FreeContextRequest, FreeExperienceEntry, FreeSavedProduct,
 } from '../../contracts/FreeContext.ts';
 import { supabase } from '../supabase.ts';
+import { invokeEdgeObject, type FunctionClient } from './edgeInvoke.ts';
 
-type FunctionClient = {
-  functions: { invoke: (name: string, options: { body: object }) => Promise<{ data: unknown; error: unknown }> };
-};
-
-async function invoke(request: FreeContextRequest, client: FunctionClient = supabase as FunctionClient): Promise<Record<string, unknown>> {
-  if (!client) throw new Error('Supabase client is not configured');
-  const { data, error } = await client.functions.invoke('free-context', { body: request });
-  if (error || !data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Free context is unavailable');
-  return data as Record<string, unknown>;
+async function invoke(request: FreeContextRequest, client: FunctionClient | null = supabase): Promise<Record<string, unknown>> {
+  return invokeEdgeObject('free-context', request, client, 'Free context is unavailable');
 }
 
 function entry<T>(value: unknown): T {

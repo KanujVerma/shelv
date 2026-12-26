@@ -5,17 +5,12 @@ import { colors, layout, spacing, typography } from '@/src/constants/theme';
 import { Button, ButtonVariant } from '@/src/components/ui/Button';
 
 interface StickyActionFooterProps {
-  primaryLabel?: string;
   ctaLabel?: string;
-  onPrimaryPress?: () => void;
   onPressCta?: () => void;
-  primaryDisabled?: boolean;
   disabled?: boolean;
-  primaryLoading?: boolean;
   loading?: boolean;
   primaryVariant?: ButtonVariant;
   secondaryLabel?: string;
-  onSecondaryPress?: () => void;
   onPressSecondary?: () => void;
   secondaryDisabled?: boolean;
   helperText?: string;
@@ -23,17 +18,12 @@ interface StickyActionFooterProps {
 }
 
 export const StickyActionFooter: React.FC<StickyActionFooterProps> = ({
-  primaryLabel,
-  ctaLabel,
-  onPrimaryPress,
+  ctaLabel = 'Continue',
   onPressCta,
-  primaryDisabled = false,
   disabled = false,
-  primaryLoading = false,
   loading = false,
   primaryVariant = 'primary',
   secondaryLabel,
-  onSecondaryPress,
   onPressSecondary,
   secondaryDisabled = false,
   helperText,
@@ -41,11 +31,6 @@ export const StickyActionFooter: React.FC<StickyActionFooterProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const label = ctaLabel || primaryLabel || 'Continue';
-  const handlePrimary = onPressCta || onPrimaryPress || (() => {});
-  const handleSecondary = onPressSecondary || onSecondaryPress;
-  const isPrimaryDisabled = disabled || primaryDisabled;
-  const isPrimaryLoading = loading || primaryLoading;
 
   useEffect(() => {
     const show = Keyboard.addListener(
@@ -75,17 +60,17 @@ export const StickyActionFooter: React.FC<StickyActionFooterProps> = ({
       {helperText ? <Text style={styles.helperText}>{helperText}</Text> : null}
 
       <Button
-        label={label}
+        label={ctaLabel}
         variant={primaryVariant}
-        onPress={handlePrimary}
-        disabled={isPrimaryDisabled}
-        loading={isPrimaryLoading}
+        onPress={onPressCta ?? (() => {})}
+        disabled={disabled}
+        loading={loading}
         style={styles.primaryButton}
       />
 
-      {secondaryLabel && handleSecondary ? (
+      {secondaryLabel && onPressSecondary ? (
         <TouchableOpacity
-          onPress={handleSecondary}
+          onPress={onPressSecondary}
           disabled={secondaryDisabled}
           style={styles.secondaryButton}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

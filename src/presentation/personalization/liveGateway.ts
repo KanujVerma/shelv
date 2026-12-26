@@ -39,7 +39,9 @@ export function createLivePersonalizationGateway(service: FreePersonalFitService
     async loadProfile(ownerId) {
       scopeTo(ownerId);
       if (!ownerId) return { kind: 'unavailable' };
+      const generation = ownerGeneration;
       const profile = await service.getFreeSkinProfile();
+      if (generation !== ownerGeneration) return { kind: 'unavailable' };
       return profile ? { kind: 'ready', scope: 'owner_bound', profile: fromFreeSkinProfile(profile) }
         : { kind: 'empty' };
     },
@@ -59,7 +61,10 @@ export function createLivePersonalizationGateway(service: FreePersonalFitService
     async getFit(ownerId, productId, variantId) {
       scopeTo(ownerId);
       if (!ownerId) return { kind: 'unavailable' };
-      return presentFit(await service.getPersonalFit(productId, variantId));
+      const generation = ownerGeneration;
+      const fit = await service.getPersonalFit(productId, variantId);
+      if (generation !== ownerGeneration) return { kind: 'unavailable' };
+      return presentFit(fit);
     },
     lastSaveStatus(ownerId) { scopeTo(ownerId); return ownerId ? saved : null; },
   };

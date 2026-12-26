@@ -4,6 +4,12 @@ export interface DecisionDetailGroup {
   findingIds: string[];
   evidence: Array<{ label: string; source: DecisionEvidence; findingIds: string[] }>;
 }
+export function evidenceLabel(source: DecisionEvidence): string {
+  if (source.kind === 'product_fact') return `Verified ${source.scope} evidence`;
+  if (source.kind === 'routine_product_fact') return `Verified routine-product ${source.scope} evidence`;
+  if (source.kind === 'context_fact') return `Your reported ${source.section} context`;
+  return source.kind === 'reviewed_claim' ? 'Reviewed claim evidence' : 'Unverified observation';
+}
 /** Group only identical approved copy and support states; keep every source and finding link. */
 export function groupDecisionDetails(findings: Finding[], reasons: Map<string, string>): DecisionDetailGroup[] {
   const groups = new Map<string, DecisionDetailGroup>();
@@ -28,11 +34,7 @@ export function groupDecisionDetails(findings: Finding[], reasons: Map<string, s
       const identity = JSON.stringify(source), index = sources.get(group)!;
       const existing = index.get(identity);
       if (existing) { if (!existing.findingIds.includes(finding.id)) existing.findingIds.push(finding.id); continue; }
-      const label = source.kind === 'product_fact' ? `Verified ${source.scope} evidence`
-        : source.kind === 'routine_product_fact' ? `Verified routine-product ${source.scope} evidence`
-        : source.kind === 'context_fact' ? `Your reported ${source.section} context`
-        : source.kind === 'reviewed_claim' ? 'Reviewed claim evidence' : 'Unverified observation';
-      const row = { label, source, findingIds: [finding.id] }; index.set(identity, row); group.evidence.push(row);
+      const row = { label: evidenceLabel(source), source, findingIds: [finding.id] }; index.set(identity, row); group.evidence.push(row);
     }
   }
   return [...groups.values()];

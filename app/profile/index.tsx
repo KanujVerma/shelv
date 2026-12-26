@@ -9,7 +9,7 @@ import {
   Platform,
   Linking,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { colors, typography, spacing, radii, shadows } from '@/src/constants/theme';
@@ -70,13 +70,9 @@ function LegacyProfileScreen() {
     });
   }, []);
 
-  const handleBack = () => {
-    router.back();
-  };
-
-  const handleRowPress = (destination: string) => {
+  const handleRowPress = (destination: Href) => {
     Haptics.selectionAsync();
-    router.push(destination as any);
+    router.push(destination);
   };
 
   const handleContactSupport = () => {
@@ -213,10 +209,9 @@ function LegacyProfileScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={handleBack}
+          onPress={() => router.back()}
           style={styles.backButton}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           accessible={true}
@@ -238,7 +233,6 @@ function LegacyProfileScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Member Card */}
         <View style={styles.memberCard}>
           <View style={styles.memberAvatar}>
             <Text style={styles.avatarInitial}>
@@ -258,7 +252,6 @@ function LegacyProfileScreen() {
           </View>
         </View>
 
-        {/* Section 1: Routine & Care */}
         <GroupedSection header="Your Care & History">
           <TouchableOpacity
             style={styles.groupedRow}
@@ -321,7 +314,6 @@ function LegacyProfileScreen() {
 
         </GroupedSection>
 
-        {/* Section 3: Account & Session */}
         <GroupedSection header="Account">
           {offerStripeMembership && (
             <TouchableOpacity
@@ -360,7 +352,10 @@ function LegacyProfileScreen() {
           <TouchableOpacity
             style={styles.groupedRow}
             onPress={handleSignOut}
+            disabled={deletingAccount}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: deletingAccount }}
           >
             <Icon name="back" size={18} color={colors.actionPause.text} />
             <View style={styles.rowContent}>
@@ -372,7 +367,6 @@ function LegacyProfileScreen() {
         </GroupedSection>
         {billingError ? <Text style={{ color: colors.actionPause.text, marginTop: spacing.sm }}>{billingError}</Text> : null}
 
-        {/* Section 4: Demo & Development Controls (dev only) */}
         {__DEV__ && (
           <GroupedSection header="Demo & Development Controls">
             <TouchableOpacity
@@ -416,7 +410,6 @@ function LegacyProfileScreen() {
           </GroupedSection>
         )}
 
-        {/* Footer Note */}
         <PublicLegalLinks />
         <BuildDiagnostics />
         <Text style={styles.footerText}>

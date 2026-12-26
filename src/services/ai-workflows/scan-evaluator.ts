@@ -56,7 +56,6 @@ export function evaluateProductScan(
   context: UserEvaluationContext
 ): ProductScanResult {
   const nameLower = product.name.toLowerCase();
-  const brandLower = product.brand.toLowerCase();
   const actives = (product.keyActives || []).map((a) => a.toLowerCase());
   const ingredients = (product.ingredients || []).map((i) => i.toLowerCase());
 

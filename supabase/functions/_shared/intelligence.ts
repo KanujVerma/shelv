@@ -330,8 +330,7 @@ export function enforceRoutineSafety(
       existing.productName.toLowerCase().includes(token)
     );
     const proposedProduct = proposal.products.find((product) =>
-      hasToken([product.name, ...product.keyActives], RETINOID_TOKENS)
-      && existingIdentityTokens.some((token) =>
+      existingIdentityTokens.some((token) =>
         [product.name, ...product.keyActives].join(" ").toLowerCase().includes(token)
       )
     );
@@ -398,21 +397,48 @@ export function enforceScanSafety(
   const pregnancyUnresolved = context.profile.pregnancyStatus === "unanswered"
     || context.profile.pregnancyStatus === "prefer_not_to_say";
 
+  const VERDICT_SEVERITY: Record<ProductScanVerdict, number> = {
+    great_fit: 0,
+    fits_plan: 0,
+    could_work: 1,
+    not_needed: 1,
+    better_replacement: 1,
+    use_with_caution: 2,
+    not_good_fit: 3,
+  };
+
   let verdict = scan.verdict;
   let summary = scan.verdictSummary;
   const facts = [...scan.factsUsedToDecide];
 
+  const escalateVerdict = (nextVerdict: ProductScanVerdict, nextSummary: string, alwaysOverrideSame = false) => {
+    const currentSeverity = VERDICT_SEVERITY[verdict];
+    const nextSeverity = VERDICT_SEVERITY[nextVerdict];
+    if (nextSeverity > currentSeverity || (alwaysOverrideSame && nextSeverity === currentSeverity)) {
+      verdict = nextVerdict;
+      summary = nextSummary;
+    }
+  };
+
   if (scannedPregnancyExcludedActive && context.profile.pregnancyStatus === "yes") {
-    verdict = "not_good_fit";
-    summary = "This active is not appropriate for the current pregnancy or nursing safety context. Do not add it; discuss treatment questions with a licensed clinician.";
+    escalateVerdict(
+      "not_good_fit",
+      "This active is not appropriate for the current pregnancy or nursing safety context. Do not add it; discuss treatment questions with a licensed clinician.",
+      true,
+    );
     facts.unshift("Pregnancy or nursing status is recorded as yes");
   } else if (scannedPregnancyExcludedActive && pregnancyUnresolved) {
-    verdict = "use_with_caution";
-    summary = "Derive cannot clear this active while pregnancy or nursing status is unanswered. Confirm that safety context before considering it.";
+    escalateVerdict(
+      "use_with_caution",
+      "Derive cannot clear this active while pregnancy or nursing status is unanswered. Confirm that safety context before considering it.",
+      true,
+    );
     facts.unshift("Pregnancy or nursing status is not confirmed");
   } else if (scannedRetinoid && activeRetinoid && ["great_fit", "fits_plan", "could_work"].includes(verdict)) {
-    verdict = "use_with_caution";
-    summary = "This would add a second retinoid to an existing retinoid schedule, so it should not be layered into the current plan.";
+    escalateVerdict(
+      "use_with_caution",
+      "This would add a second retinoid to an existing retinoid schedule, so it should not be layered into the current plan.",
+    );
     facts.unshift("An active retinoid is already present in the routine or prescription context");
   }
 
@@ -422,19 +448,28 @@ export function enforceScanSafety(
     .filter(Boolean)
     .find((sensitivity) => ingredientText.includes(sensitivity.toLowerCase()));
   if (reportedSensitivity) {
-    verdict = "not_good_fit";
-    summary = `This formula appears to contain ${reportedSensitivity}, which is recorded in your sensitivity history. Do not add it until that record is reviewed.`;
+    escalateVerdict(
+      "not_good_fit",
+      `This formula appears to contain ${reportedSensitivity}, which is recorded in your sensitivity history. Do not add it until that record is reviewed.`,
+      verdict !== "not_good_fit",
+    );
     facts.unshift(`Reported sensitivity: ${reportedSensitivity}`);
   }
-  const strongestConflict = context.ingredientSignals.find((signal) =>
+  const matchingSignals = context.ingredientSignals.filter((signal) =>
     ["confirmed_allergy", "strong_signal"].includes(signal.confidence)
+    && Boolean(signal.ingredientName.trim())
     && ingredientText.includes(signal.ingredientName.toLowerCase())
   );
+  const strongestConflict = matchingSignals.find((signal) => signal.confidence === "confirmed_allergy")
+    ?? matchingSignals.find((signal) => signal.confidence === "strong_signal");
   if (strongestConflict) {
-    verdict = strongestConflict.confidence === "confirmed_allergy" ? "not_good_fit" : "use_with_caution";
-    summary = strongestConflict.confidence === "confirmed_allergy"
+    const conflictVerdict: ProductScanVerdict = strongestConflict.confidence === "confirmed_allergy"
+      ? "not_good_fit"
+      : "use_with_caution";
+    const conflictSummary = strongestConflict.confidence === "confirmed_allergy"
       ? `This formula appears to contain ${strongestConflict.ingredientName}, which is recorded as a confirmed allergy. Do not use it.`
       : `This formula appears to contain ${strongestConflict.ingredientName}, which has a repeated reaction association in your history. Avoid adding it until reviewed.`;
+    escalateVerdict(conflictVerdict, conflictSummary, false);
     facts.unshift(`Reaction history signal: ${strongestConflict.ingredientName} (${strongestConflict.confidence})`);
   }
 

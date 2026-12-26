@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createPersonalizationDraft } from '../src/presentation/personalization/draft.ts';
 import type { FreeSkinProfile, PersonalFitResult } from '../src/contracts/FreePersonalFit.ts';
 
-const live = await import('../src/presentation/personalization/liveGateway.ts').catch(() => ({} as Record<string, unknown>));
+const live = await import('../src/presentation/personalization/liveGateway.ts');
 const profile: FreeSkinProfile = {
   goals: ['dryness'], skinBehavior: 'dry_tight', reactivity: 'unsure',
   pregnancyStatus: 'prefer_not_to_say', sensitivitiesStatus: 'reported',

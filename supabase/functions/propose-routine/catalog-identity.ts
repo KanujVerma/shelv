@@ -14,13 +14,14 @@ export function isCatalogUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+const normalizeCatalogText = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+
 export function verifyCommittedCatalogIdentity(
   context: AssembledRoutineContext,
   rows: readonly CatalogIdentityRow[],
 ): AssembledRoutineContext {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const seen = new Set<string>();
-  const normalized = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
   const confirmedProducts = context.confirmedProducts.map((product, index) => {
     const shelfRef = `shelf-${index + 1}`;
     if (product.isCatalogStandard !== true) return { ...product, shelfRef };
@@ -30,8 +31,8 @@ export function verifyCommittedCatalogIdentity(
     seen.add(id);
     const row = byId.get(id);
     if (!row || row.is_catalog_standard !== true || !row.catalog_verified_at
-      || normalized(row.brand) !== normalized(product.brand)
-      || normalized(row.name) !== normalized(product.name)
+      || normalizeCatalogText(row.brand) !== normalizeCatalogText(product.brand)
+      || normalizeCatalogText(row.name) !== normalizeCatalogText(product.name)
       || row.category !== product.category) {
       throw new Error('Committed catalog selection does not match a sourced product');
     }
@@ -46,8 +47,7 @@ export function bindProposalToCommittedCatalog(
   context: AssembledRoutineContext,
   rows: readonly CatalogIdentityRow[] = [],
 ): BoundRoutineProposal {
-  const normalized = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
-  const key = (brand: string, name: string) => `${normalized(brand)}::${normalized(name)}`;
+  const key = (brand: string, name: string) => `${normalizeCatalogText(brand)}::${normalizeCatalogText(name)}`;
   const byRef = new Map(context.confirmedProducts.map((product) => [product.shelfRef, product]));
   const byText = new Map(context.confirmedProducts.map((product) => [key(product.brand, product.name), product]));
   const catalogByText = new Map(rows.map((row) => [key(row.brand, row.name), row]));
@@ -66,7 +66,7 @@ export function bindProposalToCommittedCatalog(
     if (entry.shelfRef && exact && exact.shelfRef !== entry.shelfRef) {
       throw new Error('Provider substituted another confirmed Shelf product');
     }
-    if (entry.shelfRef && (normalized(entry.brand) !== normalized(selected.brand)
+    if (entry.shelfRef && (normalizeCatalogText(entry.brand) !== normalizeCatalogText(selected.brand)
       || entry.category !== selected.category)) {
       throw new Error('Provider changed a referenced Shelf brand or category');
     }
@@ -77,9 +77,17 @@ export function bindProposalToCommittedCatalog(
     return selected;
   };
 
+  const stripCatalogIds = <T extends { shelfRef?: string; brand: string; category: string }>(entry: T) => {
+    const { canonicalProductId: _untrusted, productId: _providerId, ...safe } = entry as T & {
+      canonicalProductId?: string;
+      productId?: string;
+    };
+    return safe;
+  };
+
   const catalogProducts = proposal.catalogProducts.map((entry) => {
     const selected = resolve(entry, entry.name);
-    const { canonicalProductId: _untrusted, productId: _providerId, ...safe } = entry as CanonicalCatalogProduct & { canonicalProductId?: string; productId?: string };
+    const safe = stripCatalogIds(entry);
     if (!selected?.catalogProductId) return { ...safe, canonicalProductId: undefined };
     if (seenCatalog.has(selected.shelfRef!)) throw new Error('Provider duplicated a selected catalog product');
     seenCatalog.add(selected.shelfRef!);
@@ -89,7 +97,7 @@ export function bindProposalToCommittedCatalog(
 
   const productDecisions = proposal.productDecisions.map((entry) => {
     const selected = resolve(entry, entry.productName);
-    const { canonicalProductId: _untrusted, productId: _providerId, ...safe } = entry as RoutineProposalProductDecision & { canonicalProductId?: string; productId?: string };
+    const safe = stripCatalogIds(entry);
     if (!selected?.catalogProductId) return { ...safe, canonicalProductId: undefined };
     if (entry.action === 'ADD' || seenDecision.has(selected.shelfRef!)) {
       throw new Error('Provider duplicated or re-added a selected catalog product');
@@ -101,7 +109,7 @@ export function bindProposalToCommittedCatalog(
 
   const bindStep = (entry: RoutineProposalStep) => {
     const selected = resolve(entry, entry.productName);
-    const { canonicalProductId: _untrusted, productId: _providerId, ...safe } = entry as RoutineProposalStep & { canonicalProductId?: string; productId?: string };
+    const safe = stripCatalogIds(entry);
     if (!selected?.catalogProductId) return { ...safe, canonicalProductId: undefined };
     return { ...safe, shelfRef: selected.shelfRef, brand: selected.brand, productName: selected.name,
       category: selected.category as RoutineProposalStep['category'], canonicalProductId: selected.catalogProductId };

@@ -17,7 +17,6 @@ import { useShopAudience } from '@/src/commerce/useShopAudience';
 import { Button } from '@/src/components/ui/Button';
 import { Icon } from '@/src/components/ui/Icon';
 import { Badge } from '@/src/components/ui/Badge';
-import { InfoBanner } from '@/src/components/ui/InfoBanner';
 import { analytics } from '@/src/services/analytics';
 import { publicEnvironment } from '@/src/config/environment';
 import { showsProviderBetaFeatures } from '@/src/utils/membershipPresentation';
@@ -126,6 +125,22 @@ function LegacyTodayScreen() {
     router.push('/shop/scan');
   };
 
+  const renderReviewExplainerCard = (phaseLabel: string) => (
+    <View style={styles.reviewExplainerCard}>
+      <Icon name="sparkle" size={18} color={colors.brand} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.reviewExplainerTitle}>
+          {isShopMember ? 'Everything else is ready' : 'Personalized Scan needs membership'}
+        </Text>
+        <Text style={styles.reviewExplainerText}>
+          {isShopMember
+            ? `While we finish ${phaseLabel}, you can scan bottles with camera recognition or ask Shelv any skincare question.`
+            : 'Personalized Scan is available with an active Shelv membership.'}
+        </Text>
+      </View>
+    </View>
+  );
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Clean Consumer Header with Profile Access */}
@@ -212,20 +227,7 @@ function LegacyTodayScreen() {
               )}
             </View>
 
-            {/* WHAT YOU CAN DO WHILE PREPARING */}
-            <View style={styles.reviewExplainerCard}>
-              <Icon name="sparkle" size={18} color={colors.brand} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.reviewExplainerTitle}>
-                  {isShopMember ? 'Everything else is ready' : 'Personalized Scan needs membership'}
-                </Text>
-                <Text style={styles.reviewExplainerText}>
-                  {isShopMember
-                    ? 'While we finish preparing your routine, you can scan bottles with camera recognition or ask Shelv any skincare question.'
-                    : 'Personalized Scan is available with an active Shelv membership.'}
-                </Text>
-              </View>
-            </View>
+            {renderReviewExplainerCard('preparing your routine')}
           </View>
         ) : isPlanUnderReview ? (
           <View style={styles.reviewPendingContainer}>
@@ -268,20 +270,7 @@ function LegacyTodayScreen() {
               </View>
             </TouchableOpacity>
 
-            {/* WHAT YOU CAN DO WHILE IN REVIEW */}
-            <View style={styles.reviewExplainerCard}>
-              <Icon name="sparkle" size={18} color={colors.brand} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.reviewExplainerTitle}>
-                  {isShopMember ? 'Everything else is ready' : 'Personalized Scan needs membership'}
-                </Text>
-                <Text style={styles.reviewExplainerText}>
-                  {isShopMember
-                    ? 'While we finish review, you can scan bottles with camera recognition or ask Shelv any skincare question.'
-                    : 'Personalized Scan is available with an active Shelv membership.'}
-                </Text>
-              </View>
-            </View>
+            {renderReviewExplainerCard('review')}
           </View>
         ) : (
           <>
@@ -403,36 +392,36 @@ function LegacyTodayScreen() {
 
             {/* CONTEXTUAL MODULE: NEEDED PRODUCTS IN PLAN */}
             {neededProducts.length === 1 && (
-              <View style={styles.shopNeededBanner}>
-                <View style={styles.shopNeededIconCircle}>
+              <View style={styles.refillBanner}>
+                <View style={styles.refillIconCircle}>
                   <Icon name="bottle" size={18} color={colors.brand} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.shopNeededOverline}>YOUR PLAN NEEDS ONE PRODUCT</Text>
-                  <Text style={styles.shopNeededTitle} numberOfLines={1}>
+                  <Text style={styles.refillTitle}>YOUR PLAN NEEDS ONE PRODUCT</Text>
+                  <Text style={styles.refillProductName} numberOfLines={1}>
                     {neededProducts[0].product.name}
                   </Text>
-                  <Text style={styles.shopNeededSub}>Recommended addition</Text>
+                  <Text style={styles.refillEta}>Recommended addition</Text>
                 </View>
                 <Button
                   label="Review product"
                   variant="secondary"
                   size="small"
-                  onPress={() => router.push(`/shop/${neededProducts[0].productId}` as any)}
+                  onPress={() => router.push(`/shop/${neededProducts[0].productId}`)}
                 />
               </View>
             )}
 
             {neededProducts.length > 1 && (
-              <View style={styles.shopNeededBanner}>
-                <View style={styles.shopNeededIconCircle}>
+              <View style={styles.refillBanner}>
+                <View style={styles.refillIconCircle}>
                   <Icon name="shop" size={18} color={colors.brand} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.shopNeededOverline}>
+                  <Text style={styles.refillTitle}>
                     YOUR PLAN NEEDS {neededProducts.length} PRODUCTS
                   </Text>
-                  <Text style={styles.shopNeededSub}>Recommended additions for your active routine</Text>
+                  <Text style={styles.refillEta}>Recommended additions for your active routine</Text>
                 </View>
                 <Button
                   label="Review in Shop"
@@ -721,41 +710,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   refillEta: {
-    fontSize: typography.sizes.caption,
-    color: colors.inkMuted,
-  },
-  shopNeededBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    gap: spacing.md,
-    ...shadows.subtle,
-  },
-  shopNeededIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: radii.full,
-    backgroundColor: colors.brandLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  shopNeededOverline: {
-    fontSize: typography.sizes.micro,
-    fontWeight: typography.weights.bold,
-    letterSpacing: 0.8,
-    color: colors.brand,
-    marginBottom: 2,
-  },
-  shopNeededTitle: {
-    fontSize: typography.sizes.bodyRegular,
-    fontWeight: typography.weights.semibold,
-    color: colors.ink,
-  },
-  shopNeededSub: {
     fontSize: typography.sizes.caption,
     color: colors.inkMuted,
   },

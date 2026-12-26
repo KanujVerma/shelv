@@ -3,19 +3,56 @@
 // NOTE: Derive production model selection is OPEN / DEFERRED.
 // This adapter provides a provisional implementation for evaluation and experimentation.
 
-declare const Deno: any;
+declare const Deno: { env: { get(key: string): string | undefined } } | undefined;
 
 import type {
   AssembledRoutineContext,
-  CanonicalCatalogProduct,
-  ProductCategory,
-  RoutineAction,
   RoutineIntelligenceProposal,
   RoutineIntelligenceProvider,
-  RoutineProposalProductDecision,
-  RoutineProposalStep,
 } from './types.ts';
-import { isRetinoid, isSunscreen } from './validator.ts';
+
+class GeminiAdapterError extends Error {
+  readonly code: 'MODEL_UNAVAILABLE' | 'MODEL_OUTPUT_INVALID';
+  readonly status: 502 | 503;
+  constructor(message: string, code: 'MODEL_UNAVAILABLE' | 'MODEL_OUTPUT_INVALID', status: 502 | 503) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const GEMINI_CATEGORY_ENUM = [
+  'cleanser', 'toner', 'treatment', 'serum', 'moisturizer',
+  'sunscreen', 'oil', 'mask', 'deodorant', 'body_care', 'hair_care', 'other',
+] as const;
+
+const createStepItemSchema = (timing: 'am' | 'pm') => ({
+  type: 'OBJECT',
+  properties: {
+    shelfRef: { type: 'STRING', description: 'For a confirmed Shelf product, echo its supplied shelfRef. Omit for additions.' },
+    order: { type: 'INTEGER' },
+    timing: { type: 'STRING', enum: [timing] },
+    brand: { type: 'STRING' },
+    productName: { type: 'STRING' },
+    category: {
+      type: 'STRING',
+      enum: [...GEMINI_CATEGORY_ENUM],
+    },
+    amount: { type: 'STRING' },
+    area: { type: 'STRING' },
+    days: {
+      type: 'ARRAY',
+      items: {
+        type: 'STRING',
+        enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+      },
+    },
+    purpose: { type: 'STRING' },
+    whyChosen: { type: 'STRING' },
+    watchFor: { type: 'STRING' },
+  },
+  required: ['order', 'timing', 'brand', 'productName', 'category', 'amount', 'area', 'purpose', 'whyChosen'],
+});
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
 
@@ -42,10 +79,7 @@ export const GEMINI_PROPOSAL_RESPONSE_SCHEMA = {
           name: { type: 'STRING' },
           category: {
             type: 'STRING',
-            enum: [
-              'cleanser', 'toner', 'treatment', 'serum', 'moisturizer',
-              'sunscreen', 'oil', 'mask', 'deodorant', 'body_care', 'hair_care', 'other',
-            ],
+            enum: [...GEMINI_CATEGORY_ENUM],
           },
           keyActives: {
             type: 'ARRAY',
@@ -66,10 +100,7 @@ export const GEMINI_PROPOSAL_RESPONSE_SCHEMA = {
           productName: { type: 'STRING' },
           category: {
             type: 'STRING',
-            enum: [
-              'cleanser', 'toner', 'treatment', 'serum', 'moisturizer',
-              'sunscreen', 'oil', 'mask', 'deodorant', 'body_care', 'hair_care', 'other',
-            ],
+            enum: [...GEMINI_CATEGORY_ENUM],
           },
           action: {
             type: 'STRING',
@@ -84,70 +115,12 @@ export const GEMINI_PROPOSAL_RESPONSE_SCHEMA = {
     amSteps: {
       type: 'ARRAY',
       description: 'Morning routine steps in exact application order.',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          shelfRef: { type: 'STRING', description: 'For a confirmed Shelf product, echo its supplied shelfRef. Omit for additions.' },
-          order: { type: 'INTEGER' },
-          timing: { type: 'STRING', enum: ['am'] },
-          brand: { type: 'STRING' },
-          productName: { type: 'STRING' },
-          category: {
-            type: 'STRING',
-            enum: [
-              'cleanser', 'toner', 'treatment', 'serum', 'moisturizer',
-              'sunscreen', 'oil', 'mask', 'deodorant', 'body_care', 'hair_care', 'other',
-            ],
-          },
-          amount: { type: 'STRING' },
-          area: { type: 'STRING' },
-          days: {
-            type: 'ARRAY',
-            items: {
-              type: 'STRING',
-              enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
-            },
-          },
-          purpose: { type: 'STRING' },
-          whyChosen: { type: 'STRING' },
-          watchFor: { type: 'STRING' },
-        },
-        required: ['order', 'timing', 'brand', 'productName', 'category', 'amount', 'area', 'purpose', 'whyChosen'],
-      },
+      items: createStepItemSchema('am'),
     },
     pmSteps: {
       type: 'ARRAY',
       description: 'Evening routine steps in exact application order.',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          shelfRef: { type: 'STRING', description: 'For a confirmed Shelf product, echo its supplied shelfRef. Omit for additions.' },
-          order: { type: 'INTEGER' },
-          timing: { type: 'STRING', enum: ['pm'] },
-          brand: { type: 'STRING' },
-          productName: { type: 'STRING' },
-          category: {
-            type: 'STRING',
-            enum: [
-              'cleanser', 'toner', 'treatment', 'serum', 'moisturizer',
-              'sunscreen', 'oil', 'mask', 'deodorant', 'body_care', 'hair_care', 'other',
-            ],
-          },
-          amount: { type: 'STRING' },
-          area: { type: 'STRING' },
-          days: {
-            type: 'ARRAY',
-            items: {
-              type: 'STRING',
-              enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
-            },
-          },
-          purpose: { type: 'STRING' },
-          whyChosen: { type: 'STRING' },
-          watchFor: { type: 'STRING' },
-        },
-        required: ['order', 'timing', 'brand', 'productName', 'category', 'amount', 'area', 'purpose', 'whyChosen'],
-      },
+      items: createStepItemSchema('pm'),
     },
   },
   required: ['summarySentence', 'catalogProducts', 'productDecisions', 'amSteps', 'pmSteps'],
@@ -207,10 +180,7 @@ export async function callGeminiProposalProvider(
   modelName: string = DEFAULT_GEMINI_MODEL
 ): Promise<RoutineIntelligenceProposal> {
   if (!apiKey || typeof apiKey !== 'string' || apiKey.trim().length === 0) {
-    const error = new Error('Gemini API key is required but missing.');
-    (error as any).code = 'MODEL_UNAVAILABLE';
-    (error as any).status = 503;
-    throw error;
+    throw new GeminiAdapterError('Gemini API key is required but missing.', 'MODEL_UNAVAILABLE', 503);
   }
 
   // Section 12: Credentials must not appear in request URLs where header auth is supported
@@ -244,32 +214,23 @@ export async function callGeminiProposalProvider(
       },
       body: JSON.stringify(requestBody),
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     // Bounded technical log without leaking API key
-    console.error(`[gemini-adapter] Network failure connecting to Gemini API: ${err?.message}`);
-    const error = new Error('Routine intelligence service is temporarily unavailable.');
-    (error as any).code = 'MODEL_UNAVAILABLE';
-    (error as any).status = 503;
-    throw error;
+    console.error(`[gemini-adapter] Network failure connecting to Gemini API: ${err instanceof Error ? err.message : String(err)}`);
+    throw new GeminiAdapterError('Routine intelligence service is temporarily unavailable.', 'MODEL_UNAVAILABLE', 503);
   }
 
   if (!response.ok) {
     console.error(`[gemini-adapter] Gemini API returned HTTP status ${response.status}`);
-    const error = new Error('Routine intelligence service returned an error.');
-    (error as any).code = 'MODEL_UNAVAILABLE';
-    (error as any).status = 503;
-    throw error;
+    throw new GeminiAdapterError('Routine intelligence service returned an error.', 'MODEL_UNAVAILABLE', 503);
   }
 
-  let data: any;
+  let data: { candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> } }> };
   try {
     data = await response.json();
   } catch {
     console.error('[gemini-adapter] Failed to parse Gemini HTTP response as JSON');
-    const error = new Error('Invalid response from model provider.');
-    (error as any).code = 'MODEL_OUTPUT_INVALID';
-    (error as any).status = 502;
-    throw error;
+    throw new GeminiAdapterError('Invalid response from model provider.', 'MODEL_OUTPUT_INVALID', 502);
   }
 
   const candidate = data?.candidates?.[0];
@@ -277,10 +238,7 @@ export async function callGeminiProposalProvider(
 
   if (!rawText || typeof rawText !== 'string') {
     console.error('[gemini-adapter] Gemini returned candidate with no text part');
-    const error = new Error('Model candidate did not contain structured text part.');
-    (error as any).code = 'MODEL_OUTPUT_INVALID';
-    (error as any).status = 502;
-    throw error;
+    throw new GeminiAdapterError('Model candidate did not contain structured text part.', 'MODEL_OUTPUT_INVALID', 502);
   }
 
   let proposal: RoutineIntelligenceProposal;
@@ -288,10 +246,7 @@ export async function callGeminiProposalProvider(
     proposal = JSON.parse(rawText);
   } catch {
     console.error('[gemini-adapter] Failed to parse structured JSON part from model candidate');
-    const error = new Error('Model output could not be parsed as valid JSON.');
-    (error as any).code = 'MODEL_OUTPUT_INVALID';
-    (error as any).status = 502;
-    throw error;
+    throw new GeminiAdapterError('Model output could not be parsed as valid JSON.', 'MODEL_OUTPUT_INVALID', 502);
   }
 
   return proposal;
@@ -317,12 +272,6 @@ export class GeminiRoutineProvider implements RoutineIntelligenceProvider {
   }
 
   async generateProposal(context: AssembledRoutineContext): Promise<RoutineIntelligenceProposal> {
-    if (!this.apiKey || this.apiKey.trim().length === 0) {
-      const error = new Error('Gemini API key is required but missing.');
-      (error as any).code = 'MODEL_UNAVAILABLE';
-      (error as any).status = 503;
-      throw error;
-    }
     return callGeminiProposalProvider(context, this.apiKey, this.modelName);
   }
 }

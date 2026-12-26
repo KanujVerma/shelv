@@ -75,10 +75,6 @@ export function signOut() {
   writeSession(null);
 }
 
-export function requestId() {
-  return crypto.randomUUID();
-}
-
 export async function founderRequest(action, input = {}, retry = true) {
   const { supabaseUrl, supabasePublishableKey } = config();
   let session = readSession();

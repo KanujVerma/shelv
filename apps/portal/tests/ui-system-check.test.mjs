@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const load = async () => {try {return await import('../scripts/check-ui-system.mjs');} catch {return {};}};
+const load = async () => import('../scripts/check-ui-system.mjs');
 
 test('UI system guard permits known legacy values but rejects new literal color drift', async () => {
   const {checkStyles} = await load();

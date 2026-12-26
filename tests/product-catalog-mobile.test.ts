@@ -14,8 +14,8 @@ const summary: CatalogProductSummary = {
 };
 
 test('Mobile catalog: search sends bounded query to the authenticated Edge interface', async () => {
-  const calls: Array<{ name: string; body: any }> = [];
-  const client = { functions: { invoke: async (name: string, options: { body: any }) => {
+  const calls: Array<{ name: string; body: Record<string, unknown> }> = [];
+  const client = { functions: { invoke: async (name: string, options: { body: Record<string, unknown> }) => {
     calls.push({ name, body: options.body });
     return { data: { items: [summary] }, error: null };
   } } };
@@ -33,8 +33,8 @@ test('Mobile catalog: malformed or failed search does not invent products', asyn
 });
 
 test('Mobile catalog: detail and S6 typed/barcode resolution use canonical product identity', async () => {
-  const calls: Array<{ name: string; body: any }> = [];
-  const client = { functions: { invoke: async (name: string, options: { body: any }) => {
+  const calls: Array<{ name: string; body: Record<string, unknown> }> = [];
+  const client = { functions: { invoke: async (name: string, options: { body: Record<string, unknown> }) => {
     calls.push({ name, body: options.body });
     if (name === 'catalog-products') return { data: { product: { ...summary, sourceReference: null, observedAt: '2026-09-22T00:00:00Z', variants: [] } }, error: null };
     return { data: { caseId: 'case-id', state: 'identified_formula_unverified', product: { productId, brand: 'CeraVe', name: 'Renewing SA Cleanser' }, candidates: [], nextAction: 'photograph_ingredients', requiresFounderReview: false }, error: null };
@@ -93,12 +93,12 @@ test('Check Product: S6 trust states never produce a fabricated personal-fit ver
 
 test('Check Product: catalog detail opens only for a matching resolved product', async () => {
   const { resolvedCatalogDetailId } = await import('../src/commerce/checkProductPresentation.ts');
-  const resolved = { product: { productId, brand: summary.brand, name: summary.name }, candidates: [] };
-  assert.equal(resolvedCatalogDetailId({ ...resolved, state: 'identified_formula_unverified' } as any, productId), productId);
-  assert.equal(resolvedCatalogDetailId({ ...resolved, state: 'verified_product_formula' } as any, productId), productId);
-  assert.equal(resolvedCatalogDetailId({ ...resolved, state: 'identified_formula_unverified' } as any, 'a1100000-0000-4000-8000-000000000002'), null);
-  assert.equal(resolvedCatalogDetailId({ ...resolved, state: 'ambiguous_candidates', product: undefined } as any, productId), null);
-  assert.equal(resolvedCatalogDetailId({ ...resolved, state: 'insufficient_evidence', product: undefined } as any, productId), null);
+  const resolved = { caseId: 'case-1', nextAction: 'manual_review' as const, requiresFounderReview: false, product: { productId, brand: summary.brand, name: summary.name }, candidates: [] };
+  assert.equal(resolvedCatalogDetailId({ ...resolved, state: 'identified_formula_unverified' }, productId), productId);
+  assert.equal(resolvedCatalogDetailId({ ...resolved, state: 'verified_product_formula' }, productId), productId);
+  assert.equal(resolvedCatalogDetailId({ ...resolved, state: 'identified_formula_unverified' }, 'a1100000-0000-4000-8000-000000000002'), null);
+  assert.equal(resolvedCatalogDetailId({ ...resolved, state: 'ambiguous_candidates', product: undefined }, productId), null);
+  assert.equal(resolvedCatalogDetailId({ ...resolved, state: 'insufficient_evidence', product: undefined }, productId), null);
 });
 
 test('Check Product: S6 requests use UUID-shaped idempotency keys', () => {
@@ -118,12 +118,14 @@ test('Mobile onboarding payload carries the chosen canonical catalog UUID withou
 test('Check Product: only an exact verified S6 case reveals a matching formula', async () => {
   const { getVerifiedFormulaForResolution } = await import('../src/commerce/checkProductPresentation.ts');
   const formula = { formulaVersionId: 'a1300000-0000-4000-8000-000000000001', ingredients: ['Water'], provenanceType: 'manufacturer' as const, sourceReference: null, observedAt: '2026-09-22T00:00:00Z' };
-  const detail: any = { ...summary, variants: [{ variantId: 'a1200000-0000-4000-8000-000000000001', name: 'US bottle', regionCode: 'US', packageSize: null, sourceReference: null, observedAt: null, verificationState: 'verified', formulaState: 'verified', formula }] };
-  assert.equal(getVerifiedFormulaForResolution(detail, { state: 'identified_formula_unverified' } as any), null);
-  assert.equal(getVerifiedFormulaForResolution(detail, { state: 'ambiguous_candidates' } as any), null);
-  assert.equal(getVerifiedFormulaForResolution(detail, { state: 'verified_product_formula', formula: { formulaVersionId: 'a1300000-0000-4000-8000-000000000002' } } as any), null);
-  assert.equal(getVerifiedFormulaForResolution(detail, { state: 'verified_product_formula', product: { productId, variantId: 'a1200000-0000-4000-8000-000000000002' }, formula: { formulaVersionId: formula.formulaVersionId } } as any), null);
-  assert.deepEqual(getVerifiedFormulaForResolution(detail, { state: 'verified_product_formula', product: { productId, variantId: detail.variants[0].variantId }, formula: { formulaVersionId: formula.formulaVersionId } } as any), formula);
+  const baseRes = { caseId: 'case-1', nextAction: 'manual_review' as const, requiresFounderReview: false, candidates: [] };
+  const detail = { ...summary, sourceReference: null, observedAt: '2026-09-22T00:00:00Z', variants: [{ variantId: 'a1200000-0000-4000-8000-000000000001', name: 'US bottle', regionCode: 'US', packageSize: null, sourceReference: null, observedAt: null, verificationState: 'verified' as const, formulaState: 'verified' as const, formula }] };
+  assert.equal(getVerifiedFormulaForResolution(detail, { ...baseRes, state: 'identified_formula_unverified' }), null);
+  assert.equal(getVerifiedFormulaForResolution(detail, { ...baseRes, state: 'ambiguous_candidates' }), null);
+  const formulaRef = { verificationStatus: 'verified' as const, sourceReference: 'https://example.com', observedAt: '2026-09-22T00:00:00Z' };
+  assert.equal(getVerifiedFormulaForResolution(detail, { ...baseRes, state: 'verified_product_formula', formula: { ...formulaRef, formulaVersionId: 'a1300000-0000-4000-8000-000000000002' } }), null);
+  assert.equal(getVerifiedFormulaForResolution(detail, { ...baseRes, state: 'verified_product_formula', product: { productId, brand: summary.brand, name: summary.name, variantId: 'a1200000-0000-4000-8000-000000000002' }, formula: { ...formulaRef, formulaVersionId: formula.formulaVersionId } }), null);
+  assert.deepEqual(getVerifiedFormulaForResolution(detail, { ...baseRes, state: 'verified_product_formula', product: { productId, brand: summary.brand, name: summary.name, variantId: detail.variants[0].variantId }, formula: { ...formulaRef, formulaVersionId: formula.formulaVersionId } }), formula);
 });
 
 test('Check Product: unknown or ambiguous S6 results remain unresolved', async () => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-const contract=await import('../src/contracts/ConciergeAdmission.ts').catch(()=>null);
-const endpoint=await import('../supabase/functions/concierge-admission/handler.ts').catch(()=>null);
+const contract=await import('../src/contracts/ConciergeAdmission.ts');
+const endpoint=await import('../supabase/functions/concierge-admission/handler.ts');
 const actor='10000000-0000-4000-8000-000000000001',target='10000000-0000-4000-8000-000000000002',requestId='10000000-0000-4000-8000-000000000003';
 const command={action:'add_client',requestId,email:' Client+pilot@Example.com ',displayName:' Client Example '};
 test('admission accepts one explicit intent and preserves email aliases',()=>{

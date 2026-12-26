@@ -15,9 +15,14 @@ test('capture is presented above the tab navigator with a fresh native safe-area
 });
 
 test('capture options scroll independently of the shutter and expose all roles', () => {
-  const collecting = capture.slice(capture.indexOf('style={styles.collecting}'), capture.indexOf('<View style={[styles.outcomeWrap'));
+  const collectingStart = capture.indexOf('style={styles.collecting}');
+  const outcomeStart = capture.indexOf('<View style={[styles.outcomeWrap');
+  assert.ok(collectingStart >= 0 && outcomeStart > collectingStart);
+  const collecting = capture.slice(collectingStart, outcomeStart);
   assert.match(collecting, /<ScrollView style=\{styles\.controlScroll\}/);
-  assert.ok(collecting.indexOf('</ScrollView>') < collecting.indexOf('<View style={styles.captureActions}>'));
+  const scrollCloseIdx = collecting.indexOf('</ScrollView>');
+  const actionsIdx = collecting.indexOf('<View style={styles.captureActions}>');
+  assert.ok(scrollCloseIdx >= 0 && actionsIdx > scrollCloseIdx);
   assert.doesNotMatch(collecting, /<ScrollView horizontal/);
   assert.match(capture, /roleRow: \{[^\n]*flexDirection: 'column'/);
   assert.match(capture, /accessibilityState=\{\{ selected: previewUri \? previewRole === item : intent === item, disabled: busy \}\}/);

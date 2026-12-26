@@ -60,7 +60,7 @@ export const TextField: React.FC<TextFieldProps> = ({
 
   return (
     <View style={[styles.wrapper, style]}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {Boolean(label) && <Text style={styles.label}>{label}</Text>}
 
       <View
         style={[

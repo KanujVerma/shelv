@@ -1,5 +1,5 @@
 import { checkSkincareSafety } from './safety-classifier.ts';
-import type { Routine } from '../../types/schema.ts';
+import type { ProductCategory, ProductScanVerdict, Routine } from '../../types/schema.ts';
 
 export interface AdvisorResponse {
   directAnswer: string;
@@ -9,9 +9,9 @@ export interface AdvisorResponse {
   productScan?: {
     productName: string;
     brand: string;
-    category: any;
+    category: ProductCategory;
     keyActives: string[];
-    verdict: any;
+    verdict: ProductScanVerdict;
     verdictLabel: string;
     verdictSummary: string;
     factsUsedToDecide: string[];

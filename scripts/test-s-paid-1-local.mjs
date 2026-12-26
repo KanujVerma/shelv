@@ -17,8 +17,7 @@ const client = () => createClient(url, anonKey, { auth: { autoRefreshToken: fals
 
 async function invoke(who, body) {
   const { data, error } = await who.functions.invoke('founder-operations', { body });
-  return { data, status: error?.context?.status ?? 200,
-    code: error?.context?.clone ? (await error.context.clone().json().catch(() => null))?.code : null };
+  return { data, status: error?.context?.status ?? 200 };
 }
 
 async function run() {

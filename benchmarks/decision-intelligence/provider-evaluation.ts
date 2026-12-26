@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { CORPUS, CORPUS_VERSION, corpusSha256, type Case } from './corpus.ts';
-import { CONTRIBUTIONS, OVERLAPS, parseSoftJudgment, type Contribution, type SoftJudgmentV0 } from './schema.ts';
+import { CONTRIBUTIONS, OVERLAPS, isValidContributionDistribution, parseSoftJudgment, type Contribution, type SoftJudgmentV0 } from './schema.ts';
 import type { RecordedAttempt, RecordedRun } from './replay.ts';
 
 type Challenger = 'jev' | 'gemini_structured';
@@ -109,9 +109,8 @@ export function decodeProviderResponse(provider: Challenger, modelVersion: strin
       const routineContribution = choice(contribution.choice, CONTRIBUTIONS);
       const overlapLabel = choice(overlap.choice, OVERLAPS);
       const distribution = record(contribution.probabilities);
-      if (Object.keys(distribution).sort().join(',') !== [...CONTRIBUTIONS].sort().join(',')) throw new Error('PROVIDER_RESPONSE_INVALID');
-      const probabilities = Object.fromEntries(CONTRIBUTIONS.map(label => [label, probability(distribution[label])])) as Record<Contribution, number>;
-      if (Math.abs(Object.values(probabilities).reduce((sum, p) => sum + p, 0) - 1) > 1e-6) throw new Error('PROVIDER_RESPONSE_INVALID');
+      if (!isValidContributionDistribution(distribution)) throw new Error('PROVIDER_RESPONSE_INVALID');
+      const probabilities = Object.fromEntries(CONTRIBUTIONS.map(label => [label, distribution[label]])) as Record<Contribution, number>;
       if (probabilities[routineContribution] + 1e-9 < Math.max(...Object.values(probabilities))) throw new Error('PROVIDER_RESPONSE_INVALID');
       const output = parseSoftJudgment({ routineContribution, overlap: overlapLabel,
         needsMoreContext: probability(context.noul) >= 0.5, abstain: routineContribution === 'unclear' });

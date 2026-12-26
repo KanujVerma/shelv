@@ -24,9 +24,14 @@ export function validReportedDate(value: string | null): boolean {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
+function validateDateRange(start: string | null, end: string | null): string | null {
+  if (!validReportedDate(start) || !validReportedDate(end)) return 'Enter a real date as YYYY-MM-DD, or leave it blank.';
+  if (start && end && start > end) return 'The end date must be on or after the start date.';
+  return null;
+}
 export function validateReportedUse(use: ReportedUseDraft): string | null {
-  if (!validReportedDate(use.startedOn) || !validReportedDate(use.stoppedOn)) return 'Enter a real date as YYYY-MM-DD, or leave it blank.';
-  if (use.startedOn && use.stoppedOn && use.startedOn > use.stoppedOn) return 'The end date must be on or after the start date.';
+  const dateError = validateDateRange(use.startedOn, use.stoppedOn);
+  if (dateError) return dateError;
   if (use.frequency.kind === 'exact' && (!Number.isInteger(use.frequency.count) || use.frequency.count < 1 || use.frequency.count > 100)) return 'Use an exact count from 1 to 100.';
   if (use.duration && (!Number.isInteger(use.duration.count) || use.duration.count < 1 || use.duration.count > 1000)) return 'Use a duration count from 1 to 1000.';
   return null;
@@ -36,8 +41,8 @@ export function validateExperienceDraft(draft: ExperienceDraft): string | null {
   if (!draft.reference.label.trim() || draft.reference.label.trim().length > 180) return 'Enter a product name of up to 180 characters.';
   if (draft.reference.kind === 'catalog' && draft.reference.formulaVersionId && !draft.reference.variantId) return 'A formula reference needs its variant reference.';
   if (!draft.kind) return 'Choose what you experienced.';
-  if (!validReportedDate(draft.occurred.start) || !validReportedDate(draft.occurred.end)) return 'Enter a real date as YYYY-MM-DD, or leave it blank.';
-  if (draft.occurred.start && draft.occurred.end && draft.occurred.start > draft.occurred.end) return 'The end date must be on or after the start date.';
+  const dateError = validateDateRange(draft.occurred.start, draft.occurred.end);
+  if (dateError) return dateError;
   if (draft.symptoms.length > 10 || new Set(draft.symptoms).size !== draft.symptoms.length || draft.symptoms.some(value => !value.trim() || value.length > 100 || /[\x00-\x1f\x7f]/.test(value))) return 'Use up to ten distinct symptoms, each up to 100 characters.';
   if (draft.note !== null && (!draft.note.trim() || draft.note.length > 500 || /[\x00-\x1f\x7f]/.test(draft.note))) return 'Use a note of up to 500 characters.';
   return draft.useContext ? validateReportedUse(draft.useContext) : null;
